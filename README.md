@@ -18,6 +18,12 @@ agent can use a different model.
 Built with LangGraph, the Model Context Protocol (MCP), FastAPI, SQLite, Streamlit and
 Ollama (Qwen 3.5 4B).
 
+![Governance dashboard: runs, approval queue and the trace of one run, with each tool call, the pause for approval, the Slack alert and the reviewer's decision](docs/img/dashboard.png)
+
+*The dashboard after a demo: an invoice the reviewer rejected (put on hold) and a customer reply
+the reviewer approved. The trace shows each tool call, the pause for approval, the Slack alert and
+the decision.*
+
 ## The four agents
 
 | Agent | Department | What it does | Needs a human when |
