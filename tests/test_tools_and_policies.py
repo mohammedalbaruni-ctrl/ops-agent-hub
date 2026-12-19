@@ -64,7 +64,7 @@ def test_subscription_usage(db):
 
 
 def test_open_tickets_by_account(db):
-    assert {x["ticket_id"] for x in t.crm_open_tickets(db, "ACC-1002")} == {"TCK-5003", "TCK-5004"}
+    assert {x["ticket_id"] for x in t.crm_open_tickets(db, "ACC-1002")} == {"TCK-5003", "TCK-5004", "TCK-5006"}
 
 
 def test_task_goes_to_the_accounts_csm(db):

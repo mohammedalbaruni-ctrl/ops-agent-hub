@@ -30,7 +30,7 @@ def test_index_only_reembeds_changed_articles(tmp_path, db):
     idx = VectorIndex(tmp_path / "v.db", counting)
     arts = t.kb_search.__globals__["connect"](db).execute("SELECT * FROM kb_articles").fetchall()
     arts = [dict(a) for a in arts]
-    assert idx.sync(arts) == 16
+    assert idx.sync(arts) == 17
     assert idx.sync(arts) == 0                      # nothing changed
     arts[0]["body"] += " Also available as Excel."
     assert idx.sync(arts) == 1                      # only the edited one

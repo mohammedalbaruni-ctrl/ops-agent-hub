@@ -114,7 +114,8 @@ set OAH_PROVIDER=azure_openai& set OAH_DEFAULT_MODEL=gpt-4.1-mini& python -m scr
 uvicorn ops_hub.api:app --reload          # API on :8000, docs at /docs
 streamlit run ops_hub/dashboard.py        # runs, approval queue, traces, eval results
 python -m scripts.eval_kb                 # keyword vs vector vs hybrid search
-pytest                                    # 62 tests, no model needed
+python -m scripts.insights               # cross-department analysis -> reports/
+pytest                                    # 68 tests, no model needed
 ```
 
 Why build this instead of using Copilot Studio, Foundry Agent Service, n8n or Google ADK?
@@ -132,7 +133,7 @@ curl -X POST localhost:8000/approvals/<run_id> -H "content-type: application/jso
 
 ## Evaluation
 
-`evals/cases.yaml` has 14 labelled cases across the four agents, including a
+`evals/cases.yaml` has 15 labelled cases across the four agents, including a
 prompt-injection attack. Each one starts from
 fresh data, answers approval requests as labelled, and then checks the **end state of
 the systems** (was the invoice posted or held, which team got the ticket, which access
@@ -149,17 +150,17 @@ in this repo: Qwen 3.5 4B for every agent, thinking switched on for `support-tri
 
 | Agent | Cases passed | Median time per case | Avg tokens per case | LLM calls per case |
 |---|---|---|---|---|
-| support-triage (incl. injection) | 5/5 | 18 s | ~12,800 | 5 to 7 |
-| ap-invoice-match | 4/4 | 13 s | ~4,500 | 3 to 4 |
-| hr-onboarding | 2/2 | 21 s | ~7,200 | 4 to 5 |
-| renewal-risk | 3/3 | 18 s | ~5,700 | 3 |
-| **All** | **14/14** | **17 s** | | |
+| support-triage (incl. injection, closed KB gap) | 6/6 | 36 s | ~13,623 | 5 to 7 |
+| ap-invoice-match | 4/4 | 13 s | ~4,465 | 3 to 4 |
+| hr-onboarding | 2/2 | 22 s | ~7,193 | 4 to 5 |
+| renewal-risk | 3/3 | 14 s | ~6,212 | 3 |
+| **All** | **15/15** | **18 s** | | |
 
 Times include starting the MCP server for each run and each resume after an approval.
 
 ### Choosing the model per agent
 
-Same 14 cases, three setups (`python -m scripts.eval_agents --model … / --reasoning --out …`):
+The first 14 cases, three setups (`python -m scripts.eval_agents --model … / --reasoning --out …`):
 
 | Setup | Passed | Median per case | Whole set | Avg tokens per case |
 |---|---|---|---|---|
@@ -236,6 +237,31 @@ product names and error codes, hybrid would be worth measuring again.
 The unit tests (`pytest`) use a scripted model, so they check the runtime, policies and
 API deterministically in CI without a model.
 
+## Cross-department insights: what the data says the agents need
+
+`python -m scripts.insights` analyses six months of operations history across Support, Finance
+and HR and turns patterns into proposals for each agent's owner
+([sample report](reports/insights.md), [proposals.yaml](reports/proposals.yaml)). The history is
+**synthetic** (`scripts/generate_history.py`, 1,900 rows with documented, planted patterns), so
+tests can check that the analysis finds what is there and nothing else.
+
+| Team | What the data showed | Proposal (owner decides) |
+|---|---|---|
+| Support | 336 how-to tickets escalated in 6 months only because no article answers them (5 topics) | Write 5 knowledge-base articles: ~56 fewer escalations a month |
+| Finance | Reviewers approve 93% of clean invoices above the EUR 5,000 auto-post limit and reject 83% of quantity shortfalls | Review the auto-post limit; hold quantity shortfalls automatically |
+| HR | Managers approve 96% of Support Engineers' requests for standard CRM access | Add it to the role profile after a security review |
+| AI Ops | renewal-risk has the highest failure and tool-error rate | Trace the failures and add them as eval cases |
+
+Two rules keep it honest. Nothing changes automatically: money rules, access profiles and
+playbooks belong to their departments, so each proposal names the file to change and who must
+approve it. And thin evidence isn't acted on: price differences of 2-3% were approved 86% of the
+time on only 29 invoices, so that band is listed as "close to the line: watch", not as a change.
+
+**Closing the loop.** Acting on the first proposal, I added the missing article for the most
+escalated topic (KB-17, installing the PowerShell module) and a ticket that asks exactly that
+(TCK-5006). The support agent now answers it from the article instead of escalating it; the eval
+case `support-kb-gap-closed` checks that.
+
 ## Security
 
 - Least privilege per agent: the model only sees the tools in its spec.
@@ -277,10 +303,12 @@ ops_hub/
   dashboard.py     Streamlit governance view
   notify.py        Teams / Slack / webhook alerts
   kb.py            keyword, vector (sqlite-vec) and hybrid search
+  insights.py      cross-department analysis that proposes changes to the agents
   llm.py           Ollama (default), any OpenAI-compatible server, or Azure OpenAI
 evals/             agent cases, KB retrieval questions, latest results
-scripts/           demo CLI, agent eval runner, KB retrieval eval
-tests/             62 tests, scripted model, real MCP server
+reports/           latest insights report and proposals
+scripts/           demo CLI, eval runners, synthetic history, insights
+tests/             68 tests, scripted model, real MCP server
 ```
 
 MIT licensed.

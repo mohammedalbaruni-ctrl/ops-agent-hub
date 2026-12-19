@@ -127,3 +127,14 @@
     approval_tools: []
     count: [[crm_tasks, account_id, ACC-1003, 0]]
     contains: [[crm_notes, account_id, ACC-1003, note, "Renewal risk: Low"]]
+
+# Closing the loop: the insights report found PowerShell installs were the most escalated
+# how-to topic with no article. After adding KB-17, the agent should answer it itself.
+- id: support-kb-gap-closed
+  agent: support-triage
+  payload: {ticket_id: TCK-5006}
+  review: approve
+  expect:
+    approval_tools: [ticket_send_reply]
+    must_call: [kb_search, ticket_draft_reply]
+    db: [[tickets, ticket_id, TCK-5006, category, how_to], [tickets, ticket_id, TCK-5006, status, replied]]

@@ -1,0 +1,49 @@
+- team: Support
+  title: Write 5 knowledge-base articles
+  evidence: 336 how-to tickets in 6 months were escalated only because no article
+    answers them; they waited 5,580 hours in total for a human.
+  change: Add the articles to kb_articles; support-triage then answers these topics
+    itself.
+  owner: support-lead@lumora.example
+  impact: ~56 fewer escalations a month
+  details:
+  - PowerShell module install error (83 escalations)
+  - Intune device not syncing (81 escalations)
+  - sensitivity labels missing in report (70 escalations)
+  - bulk license reassignment (58 escalations)
+  - Teams guest access report (44 escalations)
+- team: Finance
+  title: 'Hold automatically: quantity short of goods receipt'
+  evidence: Reviewers rejected 94 of 113 (83%).
+  change: Let ap-invoice-match put these on hold and notify the supplier directly,
+    with review only on request (agents/playbooks/ap-invoice-match.md + a policy in
+    ops_hub/policies.py).
+  owner: finance-lead@lumora.example
+  impact: ~19 fewer reviews a month
+  details: []
+- team: Finance
+  title: 'Review the rule for: clean, at or above EUR 5,000'
+  evidence: Reviewers approved 38 of 41 (93%); each waited 24.5 h on average before
+    payment.
+  change: 'Consider auto-posting this band (ops_hub/tools.py: AUTO_POST_LIMIT_EUR),
+    or a faster single-click review. A Finance decision: the agent must not change
+    it.'
+  owner: finance-lead@lumora.example
+  impact: ~7 fewer reviews a month, invoices paid ~24 h sooner
+  details: []
+- team: HR
+  title: Add crm:standard to the Support Engineer profile
+  evidence: Managers approved 48 of 50 requests (96%).
+  change: Update ROLE_PROFILES in ops_hub/tools.py after a security review; admin
+    access stays out.
+  owner: people-ops@lumora.example + IT security
+  impact: ~8 fewer manager approvals a month
+  details: []
+- team: AI Operations
+  title: Investigate failures in renewal-risk
+  evidence: 2 of 40 runs failed and 6 hit tool errors.
+  change: Trace the failed runs in the dashboard, add the failing inputs as eval cases,
+    fix, re-run evals.
+  owner: ai-ops
+  impact: fewer runs needing manual clean-up
+  details: []
