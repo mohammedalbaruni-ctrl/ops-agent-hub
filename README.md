@@ -106,6 +106,10 @@ python -m scripts.eval_kb                 # keyword vs vector vs hybrid search
 pytest                                    # 60 tests, no model needed
 ```
 
+Why build this instead of using Copilot Studio, Foundry Agent Service, n8n or Google ADK?
+See [docs/platform-evaluation.md](docs/platform-evaluation.md): a build-vs-buy comparison and
+where each piece of this design maps onto those platforms.
+
 Webhook example (set `OAH_WEBHOOK_SECRET` in `.env` to require signatures):
 
 ```bash
