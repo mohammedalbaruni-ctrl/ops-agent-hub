@@ -51,9 +51,42 @@ def test_least_privilege_policy(db):
 
 
 def test_kb_search_finds_the_article(db):
-    assert t.kb_search(db, "how to export the license report")[0]["kb_id"] == "KB-01"
+    assert t.kb_search(db, "how to export the license report")["articles"][0]["kb_id"] == "KB-01"
 
 
 def test_role_profile_unknown_role():
     with pytest.raises(t.ToolError):
         t.hr_role_profile("Astronaut")
+
+
+def test_subscription_usage(db):
+    assert t.crm_get_subscription(db, "ACC-1002")["seat_usage_pct"] == 56
+
+
+def test_open_tickets_by_account(db):
+    assert {x["ticket_id"] for x in t.crm_open_tickets(db, "ACC-1002")} == {"TCK-5003", "TCK-5004"}
+
+
+def test_task_goes_to_the_accounts_csm(db):
+    assert t.crm_create_task(db, "ACC-1002", "Call about seat usage before renewal", 7)["owner"] == "S. Conti"
+    with pytest.raises(t.ToolError):
+        t.crm_create_task(db, "ACC-1002", "Call about seat usage before renewal", 400)
+
+
+def test_new_demo_rows_reach_an_existing_db(tmp_path):
+    from ops_hub.systems import connect, init_db
+    path = tmp_path / "s.db"
+    init_db(path)
+    with connect(path) as c:
+        c.execute("DELETE FROM tickets WHERE ticket_id='TCK-5005'")
+        c.execute("UPDATE tickets SET status='replied' WHERE ticket_id='TCK-5001'")
+    init_db(path)  # e.g. after pulling a new version
+    with connect(path) as c:
+        assert c.execute("SELECT COUNT(*) FROM tickets WHERE ticket_id='TCK-5005'").fetchone()[0] == 1
+        assert c.execute("SELECT status FROM tickets WHERE ticket_id='TCK-5001'").fetchone()[0] == "replied"
+
+
+def test_same_note_cannot_be_added_twice(db):
+    t.crm_add_note(db, "ACC-1003", "Renewal risk: Low - usage 100%")
+    with pytest.raises(t.ToolError, match="already saved"):
+        t.crm_add_note(db, "ACC-1003", "Renewal risk: Low - usage 100%")

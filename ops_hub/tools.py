@@ -60,6 +60,46 @@ def crm_get_account(db, account_id: str) -> dict:
         return _one(c, "SELECT * FROM accounts WHERE account_id = ?", account_id, "Account")
 
 
+def crm_get_subscription(db, account_id: str) -> dict:
+    _check_id(account_id, "ACC")
+    with connect(db) as c:
+        sub = _one(c, "SELECT * FROM subscriptions WHERE account_id = ?", account_id, "Subscription")
+    sub["seat_usage_pct"] = round(100 * sub["seats_active"] / sub["seats_purchased"])
+    return sub
+
+
+def crm_open_tickets(db, account_id: str) -> list[dict]:
+    _check_id(account_id, "ACC")
+    with connect(db) as c:
+        return [dict(r) for r in c.execute(
+            "SELECT ticket_id, subject, body, status, category, priority FROM tickets "
+            "WHERE account_id = ? AND status NOT IN ('replied', 'closed')", (account_id,))]
+
+
+def crm_add_note(db, account_id: str, note: str) -> dict:
+    crm_get_account(db, account_id)
+    if not 10 <= len(note) <= 1000:
+        raise ToolError("note must be between 10 and 1000 characters")
+    with connect(db) as c:
+        if c.execute("SELECT 1 FROM crm_notes WHERE account_id=? AND note=? AND created=date('now')",
+                     (account_id, note)).fetchone():
+            raise ToolError("this exact note was already saved today; do not add it again")
+        c.execute("INSERT INTO crm_notes (account_id, note, created) VALUES (?, ?, date('now'))", (account_id, note))
+    return {"account_id": account_id, "note_saved": True}
+
+
+def crm_create_task(db, account_id: str, task: str, due_in_days: int) -> dict:
+    acc = crm_get_account(db, account_id)
+    if not 1 <= due_in_days <= 60:
+        raise ToolError("due_in_days must be between 1 and 60")
+    if not 10 <= len(task) <= 300:
+        raise ToolError("task must be between 10 and 300 characters")
+    with connect(db) as c:
+        c.execute("INSERT INTO crm_tasks (account_id, owner, task, due) VALUES (?, ?, ?, date('now', ?))",
+                  (account_id, acc["csm"], task, f"+{due_in_days} days"))
+    return {"account_id": account_id, "owner": acc["csm"], "task_created": True}
+
+
 # ---------- Ticketing ----------
 
 def ticket_get(db, ticket_id: str) -> dict:
@@ -68,19 +108,15 @@ def ticket_get(db, ticket_id: str) -> dict:
         return _one(c, "SELECT * FROM tickets WHERE ticket_id = ?", ticket_id, "Ticket")
 
 
-def kb_search(db, query: str, limit: int = 2) -> list[dict]:
-    """Tiny keyword search over the knowledge base (enough for a demo of 4 articles)."""
-    words = {w for w in re.findall(r"[a-z]+", query.lower()) if len(w) > 2}
+def kb_search(db, query: str, limit: int = 2, mode: str = "keyword", index=None) -> dict:
+    """Search the knowledge base (keyword, vector or hybrid; see ops_hub/kb.py)."""
+    from ops_hub.kb import search
+
+    if not 3 <= len(query) <= 300:
+        raise ToolError("query must be between 3 and 300 characters")
     with connect(db) as c:
-        rows = [dict(r) for r in c.execute("SELECT * FROM kb_articles")]
-    scored = []
-    for r in rows:
-        text = f"{r['title']} {r['body']}".lower()
-        score = sum(1 for w in words if w in text or w.rstrip("s") in text)
-        if score:
-            scored.append((score, r))
-    scored.sort(key=lambda x: -x[0])
-    return [r for _, r in scored[:limit]]
+        articles = [dict(r) for r in c.execute("SELECT * FROM kb_articles")]
+    return search(articles, query, mode, index, limit)
 
 
 def ticket_classify(db, ticket_id: str, category: str, priority: str) -> dict:

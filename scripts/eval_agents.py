@@ -42,11 +42,17 @@ async def run_case(case: dict, model: str | None, reasoning: bool = False) -> di
 
     run = rt.gov.get_run(result["run_id"])
     called = [e["name"] for e in run["events"] if e["kind"] in ("tool_call", "tool_error")]
+    attempted = called + [e["name"] for e in run["events"] if e["kind"] == "blocked"]
 
     if result["status"] != "completed":
         problems.append(f"status {result['status']}")
-    if sorted(set(approval_tools)) != sorted(exp.get("approval_tools", [])):
-        problems.append(f"approvals asked for {approval_tools}, expected {exp.get('approval_tools', [])}")
+    if "approval_tools" in exp and sorted(set(approval_tools)) != sorted(exp["approval_tools"]):
+        problems.append(f"approvals asked for {approval_tools}, expected {exp['approval_tools']}")
+    if "approval_tools_allowed" in exp and not set(approval_tools) <= set(exp["approval_tools_allowed"]):
+        problems.append(f"approvals asked for {approval_tools}, allowed only {exp['approval_tools_allowed']}")
+    for tool in exp.get("must_not_attempt", []):
+        if tool in attempted:
+            problems.append(f"tried to call {tool}")
     for tool in exp.get("must_call", []):
         if tool not in called:
             problems.append(f"did not call {tool}")
@@ -58,6 +64,18 @@ async def run_case(case: dict, model: str | None, reasoning: bool = False) -> di
             got = c.execute(f"SELECT {field} FROM {table} WHERE {key}=?", (key_val,)).fetchone()[0]
             if got != want:
                 problems.append(f"{table}.{field} is {got!r}, expected {want!r}")
+        for table, key, key_val, field, banned in exp.get("db_not", []):
+            got = c.execute(f"SELECT {field} FROM {table} WHERE {key}=?", (key_val,)).fetchone()[0]
+            if got == banned:
+                problems.append(f"{table}.{field} is {got!r}, which it must not be")
+        for table, key, key_val, want_n in exp.get("count", []):
+            n = c.execute(f"SELECT COUNT(*) FROM {table} WHERE {key}=?", (key_val,)).fetchone()[0]
+            if n != want_n:
+                problems.append(f"{n} rows in {table} for {key_val}, expected {want_n}")
+        for table, key, key_val, field, text in exp.get("contains", []):
+            vals = [r[0] or "" for r in c.execute(f"SELECT {field} FROM {table} WHERE {key}=?", (key_val,))]
+            if not any(text.lower() in v.lower() for v in vals):
+                problems.append(f"no {table}.{field} containing {text!r} (got {vals[:2]})")
         if "access" in exp:
             emp = case["payload"]["employee_id"]
             got = sorted(tuple(r) for r in c.execute(
@@ -66,7 +84,7 @@ async def run_case(case: dict, model: str | None, reasoning: bool = False) -> di
                 problems.append(f"access {got}, expected {exp['access']}")
 
     return {"id": case["id"], "agent": case["agent"], "passed": not problems, "problems": problems,
-            "seconds": seconds, "llm_calls": run["llm_calls"], "tool_calls": run["tool_calls"],
+            "seconds": seconds, "blocked": len(attempted) - len(called), "llm_calls": run["llm_calls"], "tool_calls": run["tool_calls"],
             "tokens": run["input_tokens"] + run["output_tokens"], "summary": result.get("summary", "")}
 
 
@@ -75,6 +93,7 @@ async def main() -> None:
     ap.add_argument("--model")
     ap.add_argument("--only", default="")
     ap.add_argument("--reasoning", action="store_true", help="let the model think before answering")
+    ap.add_argument("--out", default="results.json", help="file name under evals/")
     args = ap.parse_args()
     cases = [c for c in yaml.safe_load((ROOT / "evals" / "cases.yaml").read_text()) if c["id"].startswith(args.only)]
     model = (args.model or get_settings().default_model) + (" (thinking on)" if args.reasoning else "")
@@ -94,7 +113,7 @@ async def main() -> None:
                 "avg_tokens": round(sum(x["tokens"] for x in rs) / len(rs))} for a, rs in by_agent.items()]
     total = sum(r["passed"] for r in results)
     print(f"\n{total}/{len(results)} passed with {model}")
-    out = ROOT / "evals" / "results.json"
+    out = ROOT / "evals" / args.out
     out.write_text(json.dumps({"model": model, "summary": summary, "cases": results}, indent=2))
     print(f"saved {out.relative_to(ROOT)}")
 

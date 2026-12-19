@@ -1,0 +1,25 @@
+# Made by copying _template.yaml: no Python changes beyond the four CRM tools it uses.
+name: renewal-risk
+department: Sales & Revenue Operations
+owner: revops@lumora.example
+description: check an account before its renewal, rate the risk of losing it, record why in the CRM, and give its customer success manager a task when the risk is high.
+status: active
+model: null
+playbook: playbooks/renewal-risk.md
+
+tools:
+  - crm_get_account
+  - crm_get_subscription
+  - crm_open_tickets
+  - crm_add_note
+  - crm_create_task
+
+approvals: []          # notes and internal tasks only; nothing reaches customers or money
+
+guardrails:
+  max_steps: 8
+  max_tool_calls: 8
+
+input:
+  account_id: "ACC-\\d{2,5}"
+task: "Account {account_id} is coming up for renewal. Assess it following your playbook."

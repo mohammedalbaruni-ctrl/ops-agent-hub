@@ -1,0 +1,22 @@
+# Knowledge-base search eval: each question is worded the way a customer writes,
+# not the way the article is titled. "answer" is the article that answers it.
+- {q: "where do I export the license report to CSV", answer: KB-01}
+- {q: "none of our admins can log in since we changed a policy", answer: KB-02}
+- {q: "we got locked out of the console after a conditional access change", answer: KB-02}
+- {q: "you charged us for more users than we have", answer: KB-03}
+- {q: "can reports go out every week instead of every day", answer: KB-04}
+- {q: "how do I give a colleague admin rights", answer: KB-05}
+- {q: "how long do you keep the history of who changed what", answer: KB-06}
+- {q: "set up login through Okta", answer: KB-07}
+- {q: "the 6 digit code never comes to my phone", answer: KB-08}
+- {q: "we hired 20 people, need more licences", answer: KB-09}
+- {q: "can we lower our user count right now", answer: KB-09}
+- {q: "I need a PDF of last month's bill for accounting", answer: KB-10}
+- {q: "a former employee asked us to erase everything about them", answer: KB-11}
+- {q: "is our data stored in Europe", answer: KB-12}
+- {q: "our script keeps getting error 429", answer: KB-13}
+- {q: "how do I get a token to call your REST API", answer: KB-14}
+- {q: "the report on who can open which mailbox shows nothing", answer: KB-15}
+- {q: "someone deleted our sharing policy by mistake, can we get it back", answer: KB-16}
+- {q: "roll back a group configuration to yesterday", answer: KB-16}
+- {q: "the authenticator keeps rejecting my code", answer: KB-08}

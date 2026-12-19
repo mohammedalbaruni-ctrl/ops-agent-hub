@@ -29,6 +29,10 @@ class Settings(BaseSettings):
     azure_api_key: SecretStr = SecretStr("")
     azure_api_version: str = "2024-10-21"
 
+    # Knowledge-base search: keyword (no model needed), vector or hybrid (Ollama embeddings + sqlite-vec)
+    kb_search: str = "vector"
+    embedding_model: str = "nomic-embed-text"
+
     systems_db: Path = ROOT / "data" / "systems.db"
     governance_db: Path = ROOT / "data" / "governance.db"
     checkpoint_db: Path = ROOT / "data" / "checkpoints.db"
@@ -38,6 +42,11 @@ class Settings(BaseSettings):
     api_key: SecretStr = SecretStr("")
     # Webhooks must be signed with HMAC-SHA256 using this secret. Empty = unsigned allowed (dev only).
     webhook_secret: SecretStr = SecretStr("")
+
+    # Alerts to Teams / Slack when a run waits for approval or fails. Empty = off.
+    alert_webhook_url: SecretStr = SecretStr("")
+    alert_format: str = "slack"          # slack | teams | generic
+    dashboard_url: str = ""              # link put in the alert, e.g. http://localhost:8501
 
     log_level: str = "INFO"
 

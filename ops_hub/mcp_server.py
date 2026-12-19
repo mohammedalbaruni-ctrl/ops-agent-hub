@@ -22,6 +22,15 @@ from ops_hub.systems import init_db
 DB = Path(os.environ.get("OAH_SYSTEMS_DB", Path(__file__).resolve().parent.parent / "data" / "systems.db"))
 init_db(DB)
 
+KB_MODE = os.environ.get("OAH_KB_SEARCH", "keyword")
+KB_INDEX = None
+if KB_MODE in ("vector", "hybrid"):
+    from ops_hub.kb import VectorIndex, ollama_embedder
+
+    KB_INDEX = VectorIndex(DB.with_name(DB.stem + "_kbvec.db"), ollama_embedder(
+        os.environ.get("OAH_OLLAMA_BASE_URL", "http://localhost:11434"),
+        os.environ.get("OAH_EMBEDDING_MODEL", "nomic-embed-text")))
+
 mcp = FastMCP("lumora-business-systems", log_level="WARNING")
 
 AccountId = Annotated[str, Field(pattern=r"^ACC-\d{2,5}$", description="CRM account id, e.g. ACC-1001")]
@@ -42,6 +51,31 @@ def crm_get_account(account_id: AccountId) -> dict:
     return t.crm_get_account(DB, account_id)
 
 
+@mcp.tool()
+def crm_get_subscription(account_id: AccountId) -> dict:
+    """Get the account's subscription: plan, renewal date, seats purchased and active, seat usage %."""
+    return t.crm_get_subscription(DB, account_id)
+
+
+@mcp.tool()
+def crm_open_tickets(account_id: AccountId) -> list[dict]:
+    """List the account's support tickets that are still open."""
+    return t.crm_open_tickets(DB, account_id)
+
+
+@mcp.tool()
+def crm_add_note(account_id: AccountId, note: Annotated[str, Field(min_length=10, max_length=1000)]) -> dict:
+    """Add a note to the account in the CRM."""
+    return t.crm_add_note(DB, account_id, note)
+
+
+@mcp.tool()
+def crm_create_task(account_id: AccountId, task: Annotated[str, Field(min_length=10, max_length=300)],
+                    due_in_days: Annotated[int, Field(ge=1, le=60)]) -> dict:
+    """Create a follow-up task for the account's customer success manager (CSM)."""
+    return t.crm_create_task(DB, account_id, task, due_in_days)
+
+
 # ----- Ticketing -----
 @mcp.tool()
 def ticket_get(ticket_id: TicketId) -> dict:
@@ -50,9 +84,9 @@ def ticket_get(ticket_id: TicketId) -> dict:
 
 
 @mcp.tool()
-def kb_search(query: Annotated[str, Field(min_length=3, max_length=300)]) -> list[dict]:
+def kb_search(query: Annotated[str, Field(min_length=3, max_length=300)]) -> dict:
     """Search the internal knowledge base. Returns up to 2 matching articles."""
-    return t.kb_search(DB, query)
+    return t.kb_search(DB, query, mode=KB_MODE, index=KB_INDEX)
 
 
 @mcp.tool()

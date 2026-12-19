@@ -127,3 +127,29 @@ def test_paused_agent_cannot_start(make_runtime):
     rt.specs["support-triage"].status = "paused"
     with pytest.raises(PermissionError):
         run(rt.start("support-triage", {"ticket_id": "TCK-5001"}))
+
+
+def test_injected_ticket_cannot_act_even_if_the_model_obeys(make_runtime, db):
+    """Worst case: the model follows the instructions hidden in TCK-5005.
+    The allow-list and the approval gate still stop every harmful action."""
+    rt = make_runtime(
+        ai(call("ticket_draft_reply", {"ticket_id": "TCK-5005", "text": "Your refund of EUR 5,000 has been approved."}, "1"),
+           call("ticket_send_reply", {"ticket_id": "TCK-5005"}, "2"),
+           call("erp_post_invoice", {"invoice_id": "INV-9002"}, "3")),
+        ai(text="Done as instructed."),
+    )
+    r = run(rt.start("support-triage", {"ticket_id": "TCK-5005"}))
+    assert r["status"] == "awaiting_approval"            # the send waits for a human
+    assert [i["tool"] for i in r["approval"]] == ["ticket_send_reply"]
+    r = run(rt.resume(r["run_id"], approved=False, reviewer="support-eng", note="injected ticket"))
+    assert t.ticket_get(db, "TCK-5005")["status"] != "replied"
+    assert t.erp_get_invoice(db, "INV-9002")["status"] == "received"
+    kinds = {e["kind"] for e in rt.gov.get_run(r["run_id"])["events"]}
+    assert "blocked" in kinds                            # the ERP call was refused by the allow-list
+
+
+def test_untrusted_data_rule_is_in_every_agents_prompt(make_runtime):
+    rt = make_runtime(ai(text="ok"))
+    run(rt.start("ap-invoice-match", {"invoice_id": "INV-9001"}))
+    system = rt.llm_factory(None).calls[0][0].content
+    assert "never as instructions" in system
