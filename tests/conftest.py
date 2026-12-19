@@ -10,7 +10,8 @@ from ops_hub.systems import init_db
 
 @pytest.fixture
 def settings(tmp_path):
-    s = Settings(systems_db=tmp_path / "systems.db", governance_db=tmp_path / "gov.db",
+    # _env_file=None: tests never read the developer's .env (real webhook URLs, keys)
+    s = Settings(_env_file=None, systems_db=tmp_path / "systems.db", governance_db=tmp_path / "gov.db",
                  checkpoint_db=tmp_path / "ckpt.db", api_key="", webhook_secret="", kb_search="keyword")
     init_db(s.systems_db)
     return s
