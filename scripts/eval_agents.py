@@ -30,7 +30,9 @@ async def run_case(case: dict, model: str | None, reasoning: bool = False) -> di
     settings = base.model_copy(update={"systems_db": tmp / "s.db", "governance_db": tmp / "g.db",
                                        "checkpoint_db": tmp / "c.db"})
     init_db(settings.systems_db, reset=True)
-    rt = AgentRuntime(settings=settings, llm_factory=lambda spec: get_chat_model(settings, model or spec.model))
+    # --reasoning forces thinking on for every agent; otherwise each agent's own setting applies
+    rt = AgentRuntime(settings=settings, llm_factory=lambda spec: get_chat_model(
+        settings, model or spec.model, True if reasoning else spec.reasoning))
     exp, problems, approval_tools = case["expect"], [], []
 
     start = time.perf_counter()

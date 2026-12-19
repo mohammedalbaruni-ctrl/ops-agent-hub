@@ -71,7 +71,7 @@ class AgentRuntime:
         self.settings = settings or get_settings()
         self.specs: dict[str, AgentSpec] = load_all(self.settings.agents_dir)
         self.gov = governance or Governance(self.settings.governance_db)
-        self.llm_factory = llm_factory or (lambda spec: get_chat_model(self.settings, spec.model))
+        self.llm_factory = llm_factory or (lambda spec: get_chat_model(self.settings, spec.model, spec.reasoning))
         init_db(self.settings.systems_db)
 
     # ---------- MCP + graph ----------

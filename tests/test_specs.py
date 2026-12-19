@@ -67,3 +67,13 @@ def test_providers_are_switchable():
     m = get_chat_model(Settings(provider="openai_compatible", openai_base_url="http://localhost:1234/v1"), "qwen3.5-4b")
     assert type(m).__name__ == "ChatOpenAI" and "1234" in str(m.openai_api_base)
     assert type(get_chat_model(Settings())).__name__ == "ChatOllama"
+
+
+def test_reasoning_is_configured_per_agent():
+    from ops_hub.config import Settings
+    from ops_hub.llm import get_chat_model
+    specs = load_all(ROOT / "agents")
+    assert specs["support-triage"].reasoning is True and specs["ap-invoice-match"].reasoning is None
+    s = Settings()  # global default: off
+    assert get_chat_model(s, None, specs["support-triage"].reasoning).reasoning is True
+    assert get_chat_model(s, None, specs["ap-invoice-match"].reasoning).reasoning is False

@@ -38,6 +38,8 @@ class AgentSpec(BaseModel):
     description: str
     status: Literal["draft", "active", "paused"] = "active"
     model: str | None = None
+    # Let the model think before answering. None = the global default (OAH_REASONING).
+    reasoning: bool | None = None
     playbook: str
     tools: list[str] = Field(min_length=1)
     approvals: list[ApprovalRule] = []

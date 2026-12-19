@@ -16,13 +16,14 @@ from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 
 
-def get_chat_model(settings, model: str | None = None) -> BaseChatModel:
+def get_chat_model(settings, model: str | None = None, reasoning: bool | None = None) -> BaseChatModel:
     name = model or settings.default_model
+    think = settings.reasoning if reasoning is None else reasoning
     if settings.provider == "ollama":
         from langchain_ollama import ChatOllama
 
         return ChatOllama(model=name, base_url=settings.ollama_base_url, temperature=0,
-                          reasoning=settings.reasoning, client_kwargs={"timeout": settings.llm_timeout_s})
+                          reasoning=think, client_kwargs={"timeout": settings.llm_timeout_s})
     if settings.provider == "openai_compatible":
         from langchain_openai import ChatOpenAI  # optional extra: pip install ".[openai]"
 

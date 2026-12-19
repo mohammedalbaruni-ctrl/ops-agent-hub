@@ -4,6 +4,9 @@ owner: support-lead@lumora.example
 description: triage new support tickets, answer simple how-to questions, and route everything else to the right human team.
 status: active
 model: null          # null = the default model (qwen3.5:4b on Ollama)
+# Thinking on for this agent only: in the model comparison it fixed the one priority
+# misjudgment (P2 instead of P1 for a blocked Enterprise customer) at about 2x the time.
+reasoning: true
 playbook: playbooks/support-triage.md
 
 # Role-based access: the only tools this agent can see or call.
