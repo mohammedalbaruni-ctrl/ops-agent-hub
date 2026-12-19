@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     # a 6 GB GPU. Off unless the evals show a task needs it.
     reasoning: bool = False
     llm_timeout_s: float = 120.0
+    tool_timeout_s: float = 60.0         # a hung tool fails the call instead of the whole run
     openai_base_url: str = "http://localhost:1234/v1"   # LM Studio's default
     openai_api_key: SecretStr = SecretStr("")
     azure_endpoint: str = ""

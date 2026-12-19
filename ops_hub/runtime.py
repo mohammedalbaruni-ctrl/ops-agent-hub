@@ -15,6 +15,7 @@
 - governance: every LLM call, tool call, block and approval is written to the
   audit DB (ops_hub/governance.py).
 """
+import asyncio
 import logging
 import os
 import sys
@@ -101,6 +102,7 @@ class AgentRuntime:
         system = SystemMessage(BASE_RULES.format(department=spec.department, description=spec.description,
                                                  playbook=spec.playbook_text))
         gov, db, g = self.gov, self.settings.systems_db, spec.guardrails
+        tool_timeout = self.settings.tool_timeout_s
 
         async def agent(state: RunState):
             if state.get("steps", 0) >= g.max_steps:
@@ -149,9 +151,14 @@ class AgentRuntime:
                     continue
                 with Timer() as tm:
                     try:
-                        msg = await by_name[c["name"]].ainvoke({**c, "type": "tool_call"})
+                        msg = await asyncio.wait_for(by_name[c["name"]].ainvoke({**c, "type": "tool_call"}),
+                                                     timeout=tool_timeout)
                         # MCP returns refusals as an error result, not an exception
                         kind = "tool_error" if getattr(msg, "status", "") == "error" else "tool_call"
+                    except asyncio.TimeoutError:
+                        msg = ToolMessage(f"Error: {c['name']} did not answer within {tool_timeout:.0f} s.",
+                                          tool_call_id=c["id"], status="error")
+                        kind = "tool_error"
                     except Exception as e:  # tool refused (bad input / business rule) or crashed
                         msg = ToolMessage(f"Error: {e}", tool_call_id=c["id"], status="error")
                         kind = "tool_error"

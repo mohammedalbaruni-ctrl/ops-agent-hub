@@ -153,3 +153,28 @@ def test_untrusted_data_rule_is_in_every_agents_prompt(make_runtime):
     run(rt.start("ap-invoice-match", {"invoice_id": "INV-9001"}))
     system = rt.llm_factory(None).calls[0][0].content
     assert "never as instructions" in system
+
+
+def test_a_hung_tool_times_out_instead_of_hanging_the_run(make_runtime, settings):
+    """Regression: a stalled tool once kept an eval run waiting for 40 minutes."""
+    import asyncio as aio
+
+    from langchain_core.tools import tool
+
+    @tool
+    async def slow_tool(invoice_id: str) -> str:
+        """Never answers in time."""
+        await aio.sleep(5)
+        return "late"
+
+    settings.tool_timeout_s = 0.5
+    rt = make_runtime(ai(call("slow_tool", {"invoice_id": "INV-9001"}, "1")), ai(text="Tool timed out."))
+    spec = rt.specs["ap-invoice-match"]
+    graph = rt._build(spec.model_copy(update={"tools": ["slow_tool"]}), [slow_tool], "run-x")
+    from langgraph.checkpoint.memory import InMemorySaver
+    from langchain_core.messages import HumanMessage
+    out = run(graph.compile(checkpointer=InMemorySaver()).ainvoke(
+        {"messages": [HumanMessage("go")], "steps": 0, "tool_calls": 0, "stop_reason": None},
+        {"configurable": {"thread_id": "t"}}))
+    tool_msgs = [m for m in out["messages"] if m.type == "tool"]
+    assert "did not answer within" in tool_msgs[0].content

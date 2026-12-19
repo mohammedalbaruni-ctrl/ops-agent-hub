@@ -18,6 +18,12 @@ import sqlite3
 from collections.abc import Callable
 from pathlib import Path
 
+# Imported here, at server start, on purpose. sqlite_vec imports numpy when numpy is
+# installed, and on Windows that import stalled for 60 s when it first happened inside the
+# MCP server's worker thread. In the main thread at start-up it takes 0.2 s.
+import sqlite_vec
+from sqlite_vec import serialize_float32
+
 log = logging.getLogger(__name__)
 
 Embedder = Callable[[list[str]], list[list[float]]]
@@ -48,8 +54,6 @@ def ollama_embedder(base_url: str, model: str, timeout: float = 120) -> Embedder
 
 
 def _connect_vec(path: Path) -> sqlite3.Connection:
-    import sqlite_vec
-
     conn = sqlite3.connect(path)
     conn.enable_load_extension(True)
     sqlite_vec.load(conn)
@@ -67,8 +71,6 @@ class VectorIndex:
 
     def sync(self, articles: list[dict]) -> int:
         """Embed new or changed articles. Returns how many were (re)embedded."""
-        from sqlite_vec import serialize_float32
-
         def digest(a):
             return hashlib.sha256(f"{a['title']}\n{a['body']}".encode()).hexdigest()[:16]
 
@@ -93,8 +95,6 @@ class VectorIndex:
         return len(todo)
 
     def rank(self, query: str, k: int = 5) -> list[str]:
-        from sqlite_vec import serialize_float32
-
         q = self.embed([f"{self.query_prefix}{query}"])[0]
         with _connect_vec(self.path) as c:
             rows = c.execute(
