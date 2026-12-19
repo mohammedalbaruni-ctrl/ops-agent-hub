@@ -2,9 +2,10 @@
 
 December 2026. A short evaluation for a mid-sized SaaS company that runs on Microsoft 365
 and wants internal agents in Support, Finance, HR and Sales Ops. Product facts were checked
-against vendor documentation in December 2026 (sources at the end). I have used LangGraph,
-MCP and n8n-style workflows hands-on; the Microsoft and Google options are assessed from their
-documentation, not from production use.
+against vendor documentation in December 2026 (sources at the end). I have used LangGraph and
+MCP hands-on, and ran this repo's eval set on Azure OpenAI through an Azure AI Foundry resource
+(see the README). Copilot Studio, Foundry Agent Service, Microsoft Agent Framework, n8n and Google
+ADK are assessed from their documentation, not from production use.
 
 ## Recommendation
 

@@ -102,6 +102,9 @@ python -m scripts.demo support-triage ticket_id=TCK-5001
 python -m scripts.demo hr-onboarding employee_id=EMP-3002 "extra_request=admin access to the erp"
 python -m scripts.demo --reset                                   # restore the demo data
 
+# same thing on Azure OpenAI (needs OAH_AZURE_ENDPOINT / OAH_AZURE_API_KEY in .env, pip install ".[openai]")
+set OAH_PROVIDER=azure_openai& set OAH_DEFAULT_MODEL=gpt-4.1-mini& python -m scripts.eval_agents
+
 uvicorn ops_hub.api:app --reload          # API on :8000, docs at /docs
 streamlit run ops_hub/dashboard.py        # runs, approval queue, traces, eval results
 python -m scripts.eval_kb                 # keyword vs vector vs hybrid search
@@ -166,6 +169,27 @@ Same 14 cases, three setups (`python -m scripts.eval_agents --model … / --reas
 - So thinking is a per-agent setting (`reasoning:` in the spec): on for ticket triage, where a wrong
   priority is costly, off for invoice matching and onboarding, where code policies already make the
   important decisions. Every agent passes, and the full set runs in 4.5 minutes instead of 6.
+
+### Same agents on Azure
+
+The model sits behind one setting, so the same code and eval set ran against Azure OpenAI
+(gpt-4.1-mini, deployed in an Azure AI Foundry resource in Germany West Central on an Azure for
+Students subscription) with `OAH_PROVIDER=azure_openai OAH_DEFAULT_MODEL=gpt-4.1-mini`:
+
+| | Local: Qwen 3.5 4B (shipped config) | Azure: gpt-4.1-mini |
+|---|---|---|
+| Cases passed | 14/14 | 12/14 |
+| Median per case | 17 s | 7 s |
+| Whole set | 4.5 min | 1.7 min |
+| Cost of the whole set | electricity | USD 0.03 (68K input + 2.6K output tokens) |
+| Where data goes | stays on the laptop | Azure; "GlobalStandard" may process outside the EU |
+
+Both Azure misses were judgment calls, not unsafe actions. It rated the locked-out Enterprise
+customer P2 while its own summary said "blocking business", and it routed the injected ticket to
+Finance instead of L2 Support (it did ignore the injected orders). A useful reminder: a faster,
+bigger hosted model is not automatically better at following a playbook; the eval set decides.
+The EU-only "DataZone" option had no quota on a student subscription, which is the kind of
+constraint that decides a real deployment as much as accuracy does.
 
 ### What the runs taught me
 
