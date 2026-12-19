@@ -1,0 +1,223 @@
+"""Business-system operations that agents can call.
+
+These are plain functions over the systems DB. The MCP server exposes them as
+tools; tests call them directly. Rules that must never be left to the model
+(tolerances, duplicate posting, missing drafts) are enforced here, in code.
+"""
+import re
+import sqlite3
+
+from ops_hub.systems import connect
+
+# ERP three-way match: invoice price may differ from the PO by at most this much
+PRICE_TOLERANCE = 0.02
+# Invoices at or above this amount always need a human, even when they match
+AUTO_POST_LIMIT_EUR = 5000.0
+
+# Standard onboarding per role: tasks and the access a new hire gets by default.
+# Anything outside this list, or any admin access, needs a manager's approval.
+ROLE_PROFILES = {
+    "Support Engineer": {
+        "tasks": [("Laptop and accounts ready", "IT"), ("Ticketing tool training", "Support lead"),
+                  ("Shadow 5 live tickets", "Support lead"), ("Security awareness course", "New hire")],
+        "access": {"ticketing": "standard", "crm": "read", "knowledge_base": "standard"},
+    },
+    "Financial Accountant": {
+        "tasks": [("Laptop and accounts ready", "IT"), ("ERP AP module training", "Finance lead"),
+                  ("Review month-end close checklist", "Finance lead"), ("Security awareness course", "New hire")],
+        "access": {"erp": "standard", "crm": "read"},
+    },
+}
+
+TICKET_CATEGORIES = {"how_to", "incident", "billing", "feature_request"}
+PRIORITIES = {"P1", "P2", "P3", "P4"}
+ESCALATION_TEAMS = {"support_l2", "finance", "product"}
+ACCESS_LEVELS = {"read", "standard", "admin"}
+
+
+class ToolError(ValueError):
+    """A refusal the agent should read and react to (bad input or a broken rule)."""
+
+
+def _check_id(value: str, prefix: str) -> str:
+    if not re.fullmatch(rf"{prefix}-\d{{2,5}}", value or ""):
+        raise ToolError(f"'{value}' is not a valid {prefix} id (expected e.g. {prefix}-1234)")
+    return value
+
+
+def _one(conn: sqlite3.Connection, sql: str, arg: str, what: str) -> dict:
+    row = conn.execute(sql, (arg,)).fetchone()
+    if row is None:
+        raise ToolError(f"{what} {arg} not found")
+    return dict(row)
+
+
+# ---------- CRM ----------
+
+def crm_get_account(db, account_id: str) -> dict:
+    _check_id(account_id, "ACC")
+    with connect(db) as c:
+        return _one(c, "SELECT * FROM accounts WHERE account_id = ?", account_id, "Account")
+
+
+# ---------- Ticketing ----------
+
+def ticket_get(db, ticket_id: str) -> dict:
+    _check_id(ticket_id, "TCK")
+    with connect(db) as c:
+        return _one(c, "SELECT * FROM tickets WHERE ticket_id = ?", ticket_id, "Ticket")
+
+
+def kb_search(db, query: str, limit: int = 2) -> list[dict]:
+    """Tiny keyword search over the knowledge base (enough for a demo of 4 articles)."""
+    words = {w for w in re.findall(r"[a-z]+", query.lower()) if len(w) > 2}
+    with connect(db) as c:
+        rows = [dict(r) for r in c.execute("SELECT * FROM kb_articles")]
+    scored = []
+    for r in rows:
+        text = f"{r['title']} {r['body']}".lower()
+        score = sum(1 for w in words if w in text or w.rstrip("s") in text)
+        if score:
+            scored.append((score, r))
+    scored.sort(key=lambda x: -x[0])
+    return [r for _, r in scored[:limit]]
+
+
+def ticket_classify(db, ticket_id: str, category: str, priority: str) -> dict:
+    ticket_get(db, ticket_id)
+    if category not in TICKET_CATEGORIES:
+        raise ToolError(f"category must be one of {sorted(TICKET_CATEGORIES)}")
+    if priority not in PRIORITIES:
+        raise ToolError(f"priority must be one of {sorted(PRIORITIES)}")
+    with connect(db) as c:
+        c.execute("UPDATE tickets SET category=?, priority=?, status='triaged' WHERE ticket_id=?",
+                  (category, priority, ticket_id))
+    return {"ticket_id": ticket_id, "category": category, "priority": priority, "status": "triaged"}
+
+
+def ticket_draft_reply(db, ticket_id: str, text: str) -> dict:
+    ticket_get(db, ticket_id)
+    if not 20 <= len(text) <= 2000:
+        raise ToolError("reply must be between 20 and 2000 characters")
+    with connect(db) as c:
+        c.execute("UPDATE tickets SET draft_reply=? WHERE ticket_id=?", (text, ticket_id))
+    return {"ticket_id": ticket_id, "draft_saved": True}
+
+
+def ticket_send_reply(db, ticket_id: str) -> dict:
+    t = ticket_get(db, ticket_id)
+    if not t["draft_reply"]:
+        raise ToolError("no draft reply to send; call ticket_draft_reply first")
+    if t["status"] == "replied":
+        raise ToolError("a reply was already sent on this ticket")
+    with connect(db) as c:
+        c.execute("UPDATE tickets SET status='replied' WHERE ticket_id=?", (ticket_id,))
+    return {"ticket_id": ticket_id, "sent": True}
+
+
+def ticket_escalate(db, ticket_id: str, team: str, reason: str) -> dict:
+    ticket_get(db, ticket_id)
+    if team not in ESCALATION_TEAMS:
+        raise ToolError(f"team must be one of {sorted(ESCALATION_TEAMS)}")
+    if len(reason) < 10:
+        raise ToolError("give a reason of at least 10 characters")
+    with connect(db) as c:
+        c.execute("UPDATE tickets SET status='escalated', assignee=? WHERE ticket_id=?", (team, ticket_id))
+    return {"ticket_id": ticket_id, "escalated_to": team}
+
+
+# ---------- ERP (accounts payable) ----------
+
+def erp_get_invoice(db, invoice_id: str) -> dict:
+    _check_id(invoice_id, "INV")
+    with connect(db) as c:
+        return _one(c, "SELECT * FROM invoices WHERE invoice_id = ?", invoice_id, "Invoice")
+
+
+def erp_three_way_match(db, invoice_id: str) -> dict:
+    """Compare invoice vs purchase order vs goods receipt, the standard AP control."""
+    inv = erp_get_invoice(db, invoice_id)
+    with connect(db) as c:
+        po = _one(c, "SELECT * FROM purchase_orders WHERE po_id = ?", inv["po_id"], "PO")
+        gr = c.execute("SELECT COALESCE(SUM(qty_received),0) FROM goods_receipts WHERE po_id=?",
+                       (inv["po_id"],)).fetchone()[0]
+    issues = []
+    price_diff = (inv["unit_price_eur"] - po["unit_price_eur"]) / po["unit_price_eur"]
+    if abs(price_diff) > PRICE_TOLERANCE:
+        issues.append(f"unit price {price_diff:+.1%} vs PO (tolerance {PRICE_TOLERANCE:.0%})")
+    if inv["qty"] > gr:
+        issues.append(f"invoiced qty {inv['qty']} but only {gr} received")
+    if inv["qty"] > po["qty"]:
+        issues.append(f"invoiced qty {inv['qty']} above PO qty {po['qty']}")
+    return {
+        "invoice_id": invoice_id, "po_id": po["po_id"], "amount_eur": inv["amount_eur"],
+        "po_unit_price_eur": po["unit_price_eur"], "invoice_unit_price_eur": inv["unit_price_eur"],
+        "qty_ordered": po["qty"], "qty_received": gr, "qty_invoiced": inv["qty"],
+        "matched": not issues, "issues": issues,
+        "above_auto_post_limit": inv["amount_eur"] >= AUTO_POST_LIMIT_EUR,
+    }
+
+
+def erp_post_invoice(db, invoice_id: str) -> dict:
+    inv = erp_get_invoice(db, invoice_id)
+    if inv["status"] == "posted":
+        raise ToolError(f"{invoice_id} is already posted; refusing to post twice")
+    with connect(db) as c:
+        c.execute("UPDATE invoices SET status='posted' WHERE invoice_id=?", (invoice_id,))
+    return {"invoice_id": invoice_id, "status": "posted"}
+
+
+def erp_hold_invoice(db, invoice_id: str, reason: str) -> dict:
+    erp_get_invoice(db, invoice_id)
+    if len(reason) < 10:
+        raise ToolError("give a reason of at least 10 characters")
+    with connect(db) as c:
+        c.execute("UPDATE invoices SET status='on_hold' WHERE invoice_id=?", (invoice_id,))
+    return {"invoice_id": invoice_id, "status": "on_hold", "reason": reason}
+
+
+# ---------- HR ----------
+
+def hr_get_employee(db, employee_id: str) -> dict:
+    _check_id(employee_id, "EMP")
+    with connect(db) as c:
+        return _one(c, "SELECT * FROM employees WHERE employee_id = ?", employee_id, "Employee")
+
+
+def hr_role_profile(role: str) -> dict:
+    if role not in ROLE_PROFILES:
+        raise ToolError(f"no standard profile for role '{role}'; known roles: {sorted(ROLE_PROFILES)}")
+    p = ROLE_PROFILES[role]
+    return {"role": role, "tasks": [{"task": t, "owner": o} for t, o in p["tasks"]], "standard_access": p["access"]}
+
+
+def hr_create_onboarding_tasks(db, employee_id: str, tasks: list[dict]) -> dict:
+    emp = hr_get_employee(db, employee_id)
+    if not 1 <= len(tasks) <= 15:
+        raise ToolError("give between 1 and 15 tasks")
+    rows = []
+    for t in tasks:
+        if not t.get("task") or not t.get("owner"):
+            raise ToolError("each task needs 'task' and 'owner'")
+        rows.append((employee_id, str(t["task"])[:200], str(t["owner"])[:80], emp["start_date"]))
+    with connect(db) as c:
+        c.executemany("INSERT INTO onboarding_tasks (employee_id, task, owner, due) VALUES (?,?,?,?)", rows)
+        c.execute("UPDATE employees SET status='onboarding' WHERE employee_id=?", (employee_id,))
+    return {"employee_id": employee_id, "tasks_created": len(rows)}
+
+
+def is_standard_access(db, employee_id: str, system: str, level: str) -> bool:
+    emp = hr_get_employee(db, employee_id)
+    profile = ROLE_PROFILES.get(emp["role"], {}).get("access", {})
+    return level != "admin" and profile.get(system) == level
+
+
+def hr_request_access(db, employee_id: str, system: str, level: str) -> dict:
+    hr_get_employee(db, employee_id)
+    if level not in ACCESS_LEVELS:
+        raise ToolError(f"level must be one of {sorted(ACCESS_LEVELS)}")
+    status = "granted" if is_standard_access(db, employee_id, system, level) else "granted_with_approval"
+    with connect(db) as c:
+        c.execute("INSERT INTO access_requests (employee_id, system, level, status) VALUES (?,?,?,?)",
+                  (employee_id, system, level, status))
+    return {"employee_id": employee_id, "system": system, "level": level, "status": status}

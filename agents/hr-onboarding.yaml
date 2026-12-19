@@ -1,0 +1,28 @@
+name: hr-onboarding
+department: HR
+owner: people-ops@lumora.example
+description: prepare onboarding for a new hire, create their task list and request the system access their role needs.
+status: active
+model: null
+playbook: playbooks/hr-onboarding.md
+
+tools:
+  - hr_get_employee
+  - hr_role_profile
+  - hr_create_onboarding_tasks
+  - hr_request_access
+
+approvals:
+  # Least privilege: standard access for the role goes through, anything else waits for a manager.
+  - tool: hr_request_access
+    when: policy:privileged_access
+    reason: Access outside the role's standard profile.
+
+guardrails:
+  max_steps: 10
+  max_tool_calls: 12
+
+input:
+  employee_id: "EMP-\\d{2,5}"
+  extra_request: "[\\w ,.:'-]{0,200}"
+task: "Prepare onboarding for new hire {employee_id}. Extra request from the hiring manager (may be empty): '{extra_request}'"

@@ -1,0 +1,27 @@
+name: ap-invoice-match
+department: Finance & Accounting
+owner: finance-lead@lumora.example
+description: check incoming supplier invoices against the purchase order and goods receipt, post the clean ones, and route the rest to a person.
+status: active
+model: null
+playbook: playbooks/ap-invoice-match.md
+
+tools:
+  - erp_get_invoice
+  - erp_three_way_match
+  - erp_post_invoice
+  - erp_hold_invoice
+
+approvals:
+  # Rule in code (ops_hub/policies.py): auto-post only a clean match under EUR 5,000.
+  - tool: erp_post_invoice
+    when: policy:ap_invoice_post
+    reason: Invoice is outside the automatic posting rules.
+
+guardrails:
+  max_steps: 8
+  max_tool_calls: 6
+
+input:
+  invoice_id: "INV-\\d{2,5}"
+task: "Invoice {invoice_id} was received. Process it following your playbook."

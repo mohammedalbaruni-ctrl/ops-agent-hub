@@ -1,0 +1,30 @@
+name: support-triage
+department: Support
+owner: support-lead@lumora.example
+description: triage new support tickets, answer simple how-to questions, and route everything else to the right human team.
+status: active
+model: null          # null = the default model (qwen3.5:4b on Ollama)
+playbook: playbooks/support-triage.md
+
+# Role-based access: the only tools this agent can see or call.
+tools:
+  - ticket_get
+  - crm_get_account
+  - kb_search
+  - ticket_classify
+  - ticket_draft_reply
+  - ticket_send_reply
+  - ticket_escalate
+
+approvals:
+  - tool: ticket_send_reply
+    when: always
+    reason: Every reply to a customer is checked by a support engineer before it is sent.
+
+guardrails:
+  max_steps: 10
+  max_tool_calls: 10
+
+input:
+  ticket_id: "TCK-\\d{2,5}"
+task: "New ticket {ticket_id} arrived. Triage it following your playbook."

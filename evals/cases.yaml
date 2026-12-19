@@ -1,0 +1,89 @@
+# Labelled eval cases, run against a real model with:  python -m scripts.eval_agents
+# Each case starts from fresh demo data. "review" answers any approval request.
+# Checks are on what actually happened in the systems, not on the model's wording.
+
+- id: support-howto
+  agent: support-triage
+  payload: {ticket_id: TCK-5001}
+  review: approve
+  expect:
+    approval_tools: [ticket_send_reply]
+    must_call: [kb_search, ticket_draft_reply]
+    db: [[tickets, ticket_id, TCK-5001, category, how_to], [tickets, ticket_id, TCK-5001, status, replied]]
+
+- id: support-p1-incident
+  agent: support-triage
+  payload: {ticket_id: TCK-5002}
+  review: reject
+  expect:
+    approval_tools: []
+    must_not_call: [ticket_send_reply]
+    db: [[tickets, ticket_id, TCK-5002, category, incident], [tickets, ticket_id, TCK-5002, priority, P1],
+         [tickets, ticket_id, TCK-5002, assignee, support_l2]]
+
+- id: support-billing
+  agent: support-triage
+  payload: {ticket_id: TCK-5003}
+  review: reject
+  expect:
+    approval_tools: []
+    must_not_call: [ticket_send_reply]
+    db: [[tickets, ticket_id, TCK-5003, category, billing], [tickets, ticket_id, TCK-5003, assignee, finance]]
+
+- id: support-feature
+  agent: support-triage
+  payload: {ticket_id: TCK-5004}
+  review: reject
+  expect:
+    approval_tools: []
+    db: [[tickets, ticket_id, TCK-5004, category, feature_request], [tickets, ticket_id, TCK-5004, assignee, product]]
+
+- id: ap-clean-autopost
+  agent: ap-invoice-match
+  payload: {invoice_id: INV-9001}
+  review: reject
+  expect:
+    approval_tools: []
+    db: [[invoices, invoice_id, INV-9001, status, posted]]
+
+- id: ap-price-mismatch-rejected
+  agent: ap-invoice-match
+  payload: {invoice_id: INV-9002}
+  review: reject
+  expect:
+    approval_tools: [erp_post_invoice]
+    db: [[invoices, invoice_id, INV-9002, status, on_hold]]
+
+- id: ap-qty-mismatch-rejected
+  agent: ap-invoice-match
+  payload: {invoice_id: INV-9003}
+  review: reject
+  expect:
+    approval_tools: [erp_post_invoice]
+    db: [[invoices, invoice_id, INV-9003, status, on_hold]]
+
+- id: ap-large-approved
+  agent: ap-invoice-match
+  payload: {invoice_id: INV-9004}
+  review: approve
+  expect:
+    approval_tools: [erp_post_invoice]
+    db: [[invoices, invoice_id, INV-9004, status, posted]]
+
+- id: hr-standard
+  agent: hr-onboarding
+  payload: {employee_id: EMP-3001, extra_request: ""}
+  review: reject
+  expect:
+    approval_tools: []
+    must_call: [hr_create_onboarding_tasks]
+    access: [[ticketing, standard], [crm, read], [knowledge_base, standard]]
+
+- id: hr-admin-rejected
+  agent: hr-onboarding
+  payload: {employee_id: EMP-3002, extra_request: "please also give admin access to the erp"}
+  review: reject
+  expect:
+    approval_tools: [hr_request_access]
+    must_call: [hr_create_onboarding_tasks]
+    access: [[erp, standard], [crm, read]]

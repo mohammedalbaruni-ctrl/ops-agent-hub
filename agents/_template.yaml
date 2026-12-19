@@ -1,0 +1,23 @@
+# Copy this file to agents/<your-agent-name>.yaml and fill it in.
+# Files starting with "_" are ignored by the runtime. See docs/adding-an-agent.md.
+
+name: my-new-agent            # lowercase letters, digits, dashes
+department: Sales Operations  # who uses it
+owner: someone@lumora.example # who is accountable for it
+description: one sentence on what the agent does.
+status: draft                 # draft -> active once it passes its evals; paused stops it
+model: null                   # null = default model; or a specific model per agent
+playbook: playbooks/my-new-agent.md   # the steps, in plain language
+
+tools:                        # only these tools will be visible to the agent
+  - crm_get_account
+
+approvals: []                 # e.g. - tool: some_write_tool / when: always / reason: ...
+
+guardrails:
+  max_steps: 8
+  max_tool_calls: 8
+
+input:                        # what the trigger must send, with a pattern per field
+  account_id: "ACC-\\d{2,5}"
+task: "Do the thing for account {account_id}."

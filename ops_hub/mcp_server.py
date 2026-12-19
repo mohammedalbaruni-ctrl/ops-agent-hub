@@ -1,0 +1,139 @@
+"""MCP server that exposes the business systems as tools.
+
+Any MCP client can use it: the agent runtime here, Claude Desktop, VS Code, or
+another agent platform. Run it on its own with:
+
+    python -m ops_hub.mcp_server            # stdio transport
+
+Every argument is typed and constrained, so a malformed call is rejected before
+it reaches a database. Which agent may call which tool is decided by the agent
+runtime (each agent's YAML lists its allowed tools).
+"""
+import os
+from pathlib import Path
+from typing import Annotated, Literal
+
+from mcp.server.fastmcp import FastMCP
+from pydantic import BaseModel, Field
+
+from ops_hub import tools as t
+from ops_hub.systems import init_db
+
+DB = Path(os.environ.get("OAH_SYSTEMS_DB", Path(__file__).resolve().parent.parent / "data" / "systems.db"))
+init_db(DB)
+
+mcp = FastMCP("lumora-business-systems", log_level="WARNING")
+
+AccountId = Annotated[str, Field(pattern=r"^ACC-\d{2,5}$", description="CRM account id, e.g. ACC-1001")]
+TicketId = Annotated[str, Field(pattern=r"^TCK-\d{2,5}$", description="Ticket id, e.g. TCK-5001")]
+InvoiceId = Annotated[str, Field(pattern=r"^INV-\d{2,5}$", description="Invoice id, e.g. INV-9001")]
+EmployeeId = Annotated[str, Field(pattern=r"^EMP-\d{2,5}$", description="Employee id, e.g. EMP-3001")]
+
+
+class OnboardingTask(BaseModel):
+    task: str = Field(max_length=200)
+    owner: str = Field(max_length=80)
+
+
+# ----- CRM -----
+@mcp.tool()
+def crm_get_account(account_id: AccountId) -> dict:
+    """Get a customer account: name, tier (Enterprise / Mid-market / SMB), ARR and CSM."""
+    return t.crm_get_account(DB, account_id)
+
+
+# ----- Ticketing -----
+@mcp.tool()
+def ticket_get(ticket_id: TicketId) -> dict:
+    """Read a support ticket (subject, body, account, status)."""
+    return t.ticket_get(DB, ticket_id)
+
+
+@mcp.tool()
+def kb_search(query: Annotated[str, Field(min_length=3, max_length=300)]) -> list[dict]:
+    """Search the internal knowledge base. Returns up to 2 matching articles."""
+    return t.kb_search(DB, query)
+
+
+@mcp.tool()
+def ticket_classify(ticket_id: TicketId,
+                    category: Literal["how_to", "incident", "billing", "feature_request"],
+                    priority: Literal["P1", "P2", "P3", "P4"]) -> dict:
+    """Set the ticket's category and priority (P1 = business blocked, P4 = no urgency)."""
+    return t.ticket_classify(DB, ticket_id, category, priority)
+
+
+@mcp.tool()
+def ticket_draft_reply(ticket_id: TicketId, text: Annotated[str, Field(min_length=20, max_length=2000)]) -> dict:
+    """Save a draft reply on the ticket. Does NOT send it to the customer."""
+    return t.ticket_draft_reply(DB, ticket_id, text)
+
+
+@mcp.tool()
+def ticket_send_reply(ticket_id: TicketId) -> dict:
+    """Send the saved draft reply to the customer."""
+    return t.ticket_send_reply(DB, ticket_id)
+
+
+@mcp.tool()
+def ticket_escalate(ticket_id: TicketId, team: Literal["support_l2", "finance", "product"],
+                    reason: Annotated[str, Field(min_length=10, max_length=500)]) -> dict:
+    """Hand the ticket to a human team: support_l2 (incidents), finance (billing), product (feature ideas)."""
+    return t.ticket_escalate(DB, ticket_id, team, reason)
+
+
+# ----- ERP -----
+@mcp.tool()
+def erp_get_invoice(invoice_id: InvoiceId) -> dict:
+    """Read a supplier invoice from the ERP."""
+    return t.erp_get_invoice(DB, invoice_id)
+
+
+@mcp.tool()
+def erp_three_way_match(invoice_id: InvoiceId) -> dict:
+    """Compare the invoice with its purchase order and goods receipt. Returns matched and any issues."""
+    return t.erp_three_way_match(DB, invoice_id)
+
+
+@mcp.tool()
+def erp_post_invoice(invoice_id: InvoiceId) -> dict:
+    """Post the invoice for payment."""
+    return t.erp_post_invoice(DB, invoice_id)
+
+
+@mcp.tool()
+def erp_hold_invoice(invoice_id: InvoiceId, reason: Annotated[str, Field(min_length=10, max_length=500)]) -> dict:
+    """Put the invoice on hold so it is not paid, with the reason."""
+    return t.erp_hold_invoice(DB, invoice_id, reason)
+
+
+# ----- HR -----
+@mcp.tool()
+def hr_get_employee(employee_id: EmployeeId) -> dict:
+    """Read an employee record (role, department, start date, manager)."""
+    return t.hr_get_employee(DB, employee_id)
+
+
+@mcp.tool()
+def hr_role_profile(role: Annotated[str, Field(max_length=80)]) -> dict:
+    """Get the standard onboarding tasks and default system access for a role."""
+    return t.hr_role_profile(role)
+
+
+@mcp.tool()
+def hr_create_onboarding_tasks(employee_id: EmployeeId,
+                               tasks: Annotated[list[OnboardingTask], Field(min_length=1, max_length=15)]) -> dict:
+    """Create onboarding tasks for a new hire."""
+    return t.hr_create_onboarding_tasks(DB, employee_id, [x.model_dump() for x in tasks])
+
+
+@mcp.tool()
+def hr_request_access(employee_id: EmployeeId,
+                      system: Literal["ticketing", "crm", "knowledge_base", "erp", "tenant_admin"],
+                      level: Literal["read", "standard", "admin"]) -> dict:
+    """Request access to a system for an employee."""
+    return t.hr_request_access(DB, employee_id, system, level)
+
+
+if __name__ == "__main__":
+    mcp.run()
