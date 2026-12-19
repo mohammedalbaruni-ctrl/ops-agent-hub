@@ -14,10 +14,17 @@ ROOT = Path(__file__).resolve().parent.parent
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_prefix="OAH_", extra="ignore")
 
-    # Model provider: "ollama" (local, default) or "azure_openai" (optional)
+    # Model provider: "ollama" (local, default), "openai_compatible" (LM Studio, vLLM,
+    # llama.cpp server) or "azure_openai"
     provider: str = "ollama"
     ollama_base_url: str = "http://localhost:11434"
     default_model: str = "qwen3.5:4b"
+    # Qwen 3.5 "thinks" before answering by default: ~2,000 extra tokens per call on
+    # a 6 GB GPU. Off unless the evals show a task needs it.
+    reasoning: bool = False
+    llm_timeout_s: float = 120.0
+    openai_base_url: str = "http://localhost:1234/v1"   # LM Studio's default
+    openai_api_key: SecretStr = SecretStr("")
     azure_endpoint: str = ""
     azure_api_key: SecretStr = SecretStr("")
     azure_api_version: str = "2024-10-21"

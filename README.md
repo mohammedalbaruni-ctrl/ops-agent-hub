@@ -11,6 +11,8 @@ what actually changed in the systems.
 
 The company ("Lumora Software"), its customers, suppliers and staff are **fictional**.
 Everything runs locally on an open-weight model through Ollama; no paid API is needed.
+The model sits behind one setting, so LM Studio, vLLM or Azure OpenAI work too, and each
+agent can use a different model.
 
 Built with LangGraph, the Model Context Protocol (MCP), FastAPI, SQLite, Streamlit and
 Ollama (Qwen 3.5 4B).
@@ -87,7 +89,7 @@ python -m scripts.demo --reset                                   # restore the d
 
 uvicorn ops_hub.api:app --reload          # API on :8000, docs at /docs
 streamlit run ops_hub/dashboard.py        # runs, approval queue, traces, eval results
-pytest                                    # 42 tests, no model needed
+pytest                                    # 43 tests, no model needed
 ```
 
 Webhook example (set `OAH_WEBHOOK_SECRET` in `.env` to require signatures):
@@ -112,9 +114,23 @@ python -m scripts.eval_agents                       # default model
 python -m scripts.eval_agents --model qwen3.5:9b    # compare models
 ```
 
-Results on my laptop (RTX 2060, 6 GB VRAM):
+Results on my laptop (RTX 2060, 6 GB VRAM), Qwen 3.5 4B through Ollama, December 2026.
+Two full runs gave the same result (20/20 case runs passed):
 
-_to be filled in from the first run_
+| Agent | Cases passed | Median time per case | Avg tokens per case | LLM calls per case |
+|---|---|---|---|---|
+| support-triage | 4/4 | ~11 s | ~10,200 | 5 to 7 |
+| ap-invoice-match | 4/4 | ~12 s | ~4,300 | 3 to 4 |
+| hr-onboarding | 2/2 | ~16 s | ~5,800 | 4 |
+
+Times include starting the MCP server for each run and each resume after an approval.
+
+What the first run taught me: Qwen 3.5 "thinks" before answering by default. On this GPU a
+three-word reply took 40 s and 2,233 output tokens, and the first eval case did not finish.
+With thinking off (`OAH_REASONING=false`, now the default) the same reply took 3.7 s and 7 tokens,
+and every case passed. Thinking stays one setting away for agents that need it, and
+`--reasoning` on the eval runner measures whether it helps. I also added a request timeout
+so a slow model call fails the run instead of hanging it.
 
 The unit tests (`pytest`) use a scripted model, so they check the runtime, policies and
 API deterministically in CI without a model.
@@ -154,10 +170,10 @@ ops_hub/
   governance.py    audit DB
   api.py           webhooks, approvals, runs
   dashboard.py     Streamlit governance view
-  llm.py           Ollama (default) or Azure OpenAI
+  llm.py           Ollama (default), any OpenAI-compatible server, or Azure OpenAI
 evals/             labelled cases + latest results
 scripts/           demo CLI and eval runner
-tests/             42 tests, scripted model, real MCP server
+tests/             43 tests, scripted model, real MCP server
 ```
 
 MIT licensed.

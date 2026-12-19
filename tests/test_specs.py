@@ -59,3 +59,11 @@ def test_eval_cases_are_runnable():
     for c in cases:
         specs[c["agent"]].validate_payload(c["payload"])
         assert c["review"] in ("approve", "reject")
+
+
+def test_providers_are_switchable():
+    from ops_hub.config import Settings
+    from ops_hub.llm import get_chat_model
+    m = get_chat_model(Settings(provider="openai_compatible", openai_base_url="http://localhost:1234/v1"), "qwen3.5-4b")
+    assert type(m).__name__ == "ChatOpenAI" and "1234" in str(m.openai_api_base)
+    assert type(get_chat_model(Settings())).__name__ == "ChatOllama"

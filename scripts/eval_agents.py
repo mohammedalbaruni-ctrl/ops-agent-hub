@@ -24,8 +24,8 @@ from ops_hub.runtime import AgentRuntime
 from ops_hub.systems import connect, init_db
 
 
-async def run_case(case: dict, model: str | None) -> dict:
-    base = get_settings()
+async def run_case(case: dict, model: str | None, reasoning: bool = False) -> dict:
+    base = get_settings().model_copy(update={"reasoning": reasoning})
     tmp = Path(tempfile.mkdtemp())
     settings = base.model_copy(update={"systems_db": tmp / "s.db", "governance_db": tmp / "g.db",
                                        "checkpoint_db": tmp / "c.db"})
@@ -74,16 +74,17 @@ async def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--model")
     ap.add_argument("--only", default="")
+    ap.add_argument("--reasoning", action="store_true", help="let the model think before answering")
     args = ap.parse_args()
     cases = [c for c in yaml.safe_load((ROOT / "evals" / "cases.yaml").read_text()) if c["id"].startswith(args.only)]
-    model = args.model or get_settings().default_model
+    model = (args.model or get_settings().default_model) + (" (thinking on)" if args.reasoning else "")
 
     results = []
     for case in cases:
-        r = await run_case(case, args.model)
+        r = await run_case(case, args.model, args.reasoning)
         results.append(r)
         mark = "PASS" if r["passed"] else "FAIL"
-        print(f"[{mark}] {r['seconds']:6.1f}s  {r['id']}" + ("" if r["passed"] else f"  -> {'; '.join(r['problems'])}"))
+        print(f"[{mark}] {r['seconds']:6.1f}s  {r['id']}" + ("" if r["passed"] else f"  -> {'; '.join(r['problems'])}"), flush=True)
 
     by_agent = defaultdict(list)
     for r in results:

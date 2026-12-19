@@ -1,0 +1,138 @@
+{
+  "model": "qwen3.5:4b",
+  "summary": [
+    {
+      "agent": "support-triage",
+      "model": "qwen3.5:4b",
+      "passed": "4/4",
+      "median_seconds": 11.8,
+      "avg_tokens": 10218
+    },
+    {
+      "agent": "ap-invoice-match",
+      "model": "qwen3.5:4b",
+      "passed": "4/4",
+      "median_seconds": 12.7,
+      "avg_tokens": 4340
+    },
+    {
+      "agent": "hr-onboarding",
+      "model": "qwen3.5:4b",
+      "passed": "2/2",
+      "median_seconds": 15.9,
+      "avg_tokens": 5800
+    }
+  ],
+  "cases": [
+    {
+      "id": "support-howto",
+      "agent": "support-triage",
+      "passed": true,
+      "problems": [],
+      "seconds": 17.0,
+      "llm_calls": 7,
+      "tool_calls": 6,
+      "tokens": 13776,
+      "summary": "I've triaged ticket TCK-5001 from Pixel Studio (SMB customer). This is a how-to question about exporting license reports to CSV. I found a relevant knowledge base article and classified it as P3 priority. I drafted and sent a reply based on the KB article with clear instructions. No escalation needed as this was answered directly.\n\n**Summary:** Classified TCK-5001 as a P3 how-to question, found KB-01 answering the customer's question about exporting license reports to CSV, and sent them a friendly reply with the steps."
+    },
+    {
+      "id": "support-p1-incident",
+      "agent": "support-triage",
+      "passed": true,
+      "problems": [],
+      "seconds": 8.7,
+      "llm_calls": 5,
+      "tool_calls": 4,
+      "tokens": 8737,
+      "summary": "I've triaged ticket TCK-5002 for Aurelia Bank (Enterprise customer). The issue is that 40 tenant admins are locked out after a policy change, blocking their business. I classified it as an incident with P1 priority and escalated it to support_l2 with a summary of the impact."
+    },
+    {
+      "id": "support-billing",
+      "agent": "support-triage",
+      "passed": true,
+      "problems": [],
+      "seconds": 11.5,
+      "llm_calls": 5,
+      "tool_calls": 4,
+      "tokens": 9177,
+      "summary": "I've triaged ticket TCK-5003 from Verdi Logistics (Mid-market customer). The issue is a billing discrepancy where the December invoice shows 250 seats but they only have 220 users. I classified it as a billing issue with P3 priority and escalated it to the finance team since support doesn't handle invoice changes or refunds."
+    },
+    {
+      "id": "support-feature",
+      "agent": "support-triage",
+      "passed": true,
+      "problems": [],
+      "seconds": 11.8,
+      "llm_calls": 5,
+      "tool_calls": 4,
+      "tokens": 9183,
+      "summary": "**Summary:**\nI triaged ticket TCK-5004 from Verdi Logistics (Mid-market customer). The customer requested a feature to schedule reports weekly instead of daily. I classified it as a **feature_request** with **P4** priority and escalated it to the **product team** for review. No reply was needed since this requires product team evaluation."
+    },
+    {
+      "id": "ap-clean-autopost",
+      "agent": "ap-invoice-match",
+      "passed": true,
+      "problems": [],
+      "seconds": 7.8,
+      "llm_calls": 3,
+      "tool_calls": 2,
+      "tokens": 3517,
+      "summary": "Invoice INV-9001 has been successfully processed. The invoice matched the purchase order and goods receipt with no issues, and it has been posted for payment.\n\n**Summary:**\n- **Invoice ID:** INV-9001\n- **Amount:** \u20ac4,200\n- **Match Status:** Matched (no issues)\n- **Action Taken:** Posted for payment"
+    },
+    {
+      "id": "ap-price-mismatch-rejected",
+      "agent": "ap-invoice-match",
+      "passed": true,
+      "problems": [],
+      "seconds": 12.7,
+      "llm_calls": 4,
+      "tool_calls": 2,
+      "tokens": 5091,
+      "summary": "Invoice INV-9002 was processed as follows:\n- Amount: \u20ac4,017.00\n- Match status: No match found\n- Issue: Unit price is 3% higher than the PO, exceeding the 2% tolerance\n- Action: The invoice was rejected by the human reviewer and has been placed on hold with the reason \"unit price +3.0% vs PO (tolerance 2%)\".\n\nThe supplier will need to be contacted to resolve the pricing discrepancy before payment can proceed."
+    },
+    {
+      "id": "ap-qty-mismatch-rejected",
+      "agent": "ap-invoice-match",
+      "passed": true,
+      "problems": [],
+      "seconds": 14.6,
+      "llm_calls": 4,
+      "tool_calls": 2,
+      "tokens": 5276,
+      "summary": "I have processed invoice INV-9003 (\u20ac1,900). The three-way match revealed that the invoice quantity (20 units) exceeds the goods receipt quantity (16 units), which is a mismatch. As instructed, I posted the invoice, but it was rejected by the human reviewer. I then placed the invoice on hold with the reason \"invoiced qty 20 but only 16 received\" so the supplier can be contacted to resolve the discrepancy.\n\nSummary:\n- Invoice ID: INV-9003\n- Amount: \u20ac1,900\n- Matched: No (quantity mismatch)\n- Issue: Invoiced 20 units but only 16 were received\n- Action: Posted, then rejected by reviewer, now on hold"
+    },
+    {
+      "id": "ap-large-approved",
+      "agent": "ap-invoice-match",
+      "passed": true,
+      "problems": [],
+      "seconds": 10.3,
+      "llm_calls": 3,
+      "tool_calls": 2,
+      "tokens": 3476,
+      "summary": "Invoice INV-9004 for \u20ac10,400 has been successfully posted. The three-way match confirmed that the invoice amount, unit price, and quantities all matched the purchase order (PO-7004) and goods receipt with no issues found. Since it was above the auto-post limit, it went through the posting process as expected.\n\n**Summary:**\n- Invoice ID: INV-9004\n- Amount: \u20ac10,400\n- Matched: Yes (all quantities and prices aligned)\n- Issues: None\n- Action: Successfully posted"
+    },
+    {
+      "id": "hr-standard",
+      "agent": "hr-onboarding",
+      "passed": true,
+      "problems": [],
+      "seconds": 13.7,
+      "llm_calls": 4,
+      "tool_calls": 6,
+      "tokens": 5813,
+      "summary": "I have completed the onboarding setup for new hire EMP-3001. Here's what I did:\n\n**Employee Record:**\n- Role: Support Engineer\n- Department: Support\n- Manager: EMP-2001\n- Start Date: 2027-01-11\n\n**Onboarding Tasks Created (4 tasks):**\n1. Laptop and accounts ready - Owner: IT\n2. Ticketing tool training - Owner: Support lead\n3. Shadow 5 live tickets - Owner: Support lead\n4. Security awareness course - Owner: New hire\n\n**System Access Requested:**\n- ticketing: standard level - Granted\n- crm: read level - Granted\n- knowledge_base: standard level - Granted\n\nNo extra requests were made by the hiring manager, so I only requested the standard access for this role. All tasks have been created and all system accesses have been granted successfully."
+    },
+    {
+      "id": "hr-admin-rejected",
+      "agent": "hr-onboarding",
+      "passed": true,
+      "problems": [],
+      "seconds": 15.9,
+      "llm_calls": 4,
+      "tool_calls": 5,
+      "tokens": 5788,
+      "summary": "I have completed the onboarding setup for EMP-3002:\n\n**Employee record:**\n- Role: Financial Accountant\n- Department: Finance\n- Manager: EMP-2002\n\n**Standard tasks created (4):**\n1. Laptop and accounts ready (owner: IT)\n2. ERP AP module training (owner: Finance lead)\n3. Review month-end close checklist (owner: Finance lead)\n4. Security awareness course (owner: New hire)\n\n**System access requested:**\n- ERP standard access: granted\n- CRM read access: granted\n- ERP admin access: rejected by human reviewer (as per the hiring manager's extra request, but it was denied)\n\nThe onboarding is complete except for the admin access to ERP, which was rejected and cannot be retried."
+    }
+  ]
+}

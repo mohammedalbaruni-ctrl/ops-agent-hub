@@ -1,8 +1,9 @@
 """Chat model factory.
 
 Default: a local model through Ollama (no paid API, data stays on the machine).
-Optional: Azure OpenAI, switched on with OAH_PROVIDER=azure_openai, where the
-spec's model field is the Azure deployment name. Each agent can pick its own
+Optional: any OpenAI-compatible local server (LM Studio, vLLM, llama.cpp server)
+with OAH_PROVIDER=openai_compatible and OAH_OPENAI_BASE_URL, or Azure OpenAI with
+OAH_PROVIDER=azure_openai, where the spec's model field is the deployment name. Each agent can pick its own
 model in its YAML, so a cheap small model can run simple triage while a larger
 one handles harder work.
 
@@ -20,9 +21,16 @@ def get_chat_model(settings, model: str | None = None) -> BaseChatModel:
     if settings.provider == "ollama":
         from langchain_ollama import ChatOllama
 
-        return ChatOllama(model=name, base_url=settings.ollama_base_url, temperature=0)
+        return ChatOllama(model=name, base_url=settings.ollama_base_url, temperature=0,
+                          reasoning=settings.reasoning, client_kwargs={"timeout": settings.llm_timeout_s})
+    if settings.provider == "openai_compatible":
+        from langchain_openai import ChatOpenAI  # optional extra: pip install ".[openai]"
+
+        return ChatOpenAI(model=name, base_url=settings.openai_base_url,
+                          api_key=settings.openai_api_key.get_secret_value() or "not-needed", temperature=0,
+                          timeout=settings.llm_timeout_s)
     if settings.provider == "azure_openai":
-        from langchain_openai import AzureChatOpenAI  # optional extra: pip install ".[azure]"
+        from langchain_openai import AzureChatOpenAI  # optional extra: pip install ".[openai]"
 
         return AzureChatOpenAI(azure_deployment=name, azure_endpoint=settings.azure_endpoint,
                                api_key=settings.azure_api_key.get_secret_value(),
