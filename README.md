@@ -294,9 +294,12 @@ through the API are invisible until someone is granted them) and the demo accoun
 `tests/test_salesforce.py` runs the backend against a fake API, including an expired token being
 renewed once.
 
-**Result:** the renewal agent passes its 3 cases with the CRM in Salesforce and the tickets in
-ServiceNow at the same time; the evals check the notes and tasks it created in Salesforce since
-the case started. In the org, the high-risk account shows the agent's note ("Renewal risk: High.
+**Result:** all **22/22** eval cases pass with the CRM in Salesforce and the tickets in ServiceNow
+at the same time ([evals/compare_live_systems.json](evals/compare_live_systems.json)). Before each
+case the harness deletes the notes and tasks on the three demo accounts (only those; they stay in
+the Recycle Bin for 15 days), the same clean start the mock gets. Without that, a second run on the
+same day failed 2 cases: the agents tried to write the same notes again and the "no duplicate note
+today" rule refused them, which is the rule working, not the agent failing. In the org, the high-risk account shows the agent's note ("Renewal risk: High.
 Reasons: seat usage 56%...") and a high-priority task for the CSM due in 7 days.
 In production the Run As user would be a dedicated API-only integration user with only the
 permission set, not an admin.
@@ -346,7 +349,7 @@ eval harness resets the demo incidents before each case and checks their end sta
 `tests/test_servicenow.py` runs the backend against a fake Table API, so CI needs no instance.
 
 **Result on a live instance** (Personal Developer Instance, qwen3.5:4b on a laptop GPU): **15/15**
-eval cases pass with the tickets in ServiceNow ([evals/compare_servicenow.json](evals/compare_servicenow.json)),
+eval cases pass with the tickets in ServiceNow (22/22 later, with Salesforce added; see below) ([evals/compare_servicenow.json](evals/compare_servicenow.json)),
 the same score as on the mock. In the incident's activity log, the injected ticket shows only
 "AI triage: how_to, P3" and an escalation to L2 with the reason: no reply, no P1, no refund.
 

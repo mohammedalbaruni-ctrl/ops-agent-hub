@@ -43,7 +43,16 @@ class FakeSalesforce:
             rows = list(self.objects[kind].values())
             for field, value in re.findall(r"(\w+) = '((?:[^'\\]|\\.)*)'", q):
                 rows = [r for r in rows if str(r.get(field)) == value.replace("\\'", "'")]
+            for field, values in re.findall(r"(\w+) IN \(([^)]*)\)", q):
+                wanted = {v.strip().strip("'") for v in values.split(",")}
+                rows = [r for r in rows if str(r.get(field)) in wanted]
             return httpx.Response(200, json={"records": rows})
+        if path.endswith("/composite/sobjects") and req.method == "DELETE":
+            ids = req.url.params["ids"].split(",")
+            for kind in ("Note", "Task"):
+                for i in ids:
+                    self.objects[kind].pop(i, None)
+            return httpx.Response(200, json=[{"id": i, "success": True} for i in ids])
         m = re.match(r".*/sobjects/Account/Lumora_Account_Id__c/(.+)$", path)
         if m and req.method == "PATCH":
             body = json.loads(req.content)
@@ -111,3 +120,15 @@ def test_bad_secret_and_bad_ids(sf):
         sf.crm_get_account("ACC-9999")
     with pytest.raises(ValueError):
         Salesforce("http://insecure.example", "a", "b")
+
+
+def test_reset_removes_only_demo_account_activity(sf):
+    sf.crm_add_note("ACC-1002", "Renewal risk: High. Seat usage 56%, billing dispute open.")
+    sf.crm_create_task("ACC-1002", "Call about seat usage and the invoice dispute", 7)
+    other = sf.fake._new("Account", {"Lumora_Account_Id__c": "ACC-OTHER", "Name": "Not a demo account"})
+    sf.fake._new("Note", {"ParentId": other, "Title": "keep me", "Body": "keep me"})
+    assert sf.reset_demo_activity() == 2
+    assert [n["Title"] for n in sf.fake.objects["Note"].values()] == ["keep me"]
+    assert sf.fake.objects["Task"] == {}
+    # and the same note can be written again after a reset
+    sf.crm_add_note("ACC-1002", "Renewal risk: High. Seat usage 56%, billing dispute open.")

@@ -139,6 +139,24 @@ class Salesforce:
             f"SELECT Subject FROM Task WHERE WhatId = {_soql_str(a['Id'])} AND CreatedDate >= {since_iso}")]
 
     # ---------- demo data ----------
+    def reset_demo_activity(self) -> int:
+        """Delete the notes and tasks on the three demo accounts, so each eval case starts clean
+        (like init_db(reset=True) for the mock). Only those accounts are touched, and deleted
+        records stay in Salesforce's Recycle Bin for 15 days."""
+        from ops_hub.systems import SEED
+
+        ids = ", ".join(_soql_str(a[0]) for a in SEED["accounts"])
+        acc = [r["Id"] for r in self.query(f"SELECT Id FROM Account WHERE Lumora_Account_Id__c IN ({ids})")]
+        if not acc:
+            return 0
+        parents = ", ".join(_soql_str(i) for i in acc)
+        doomed = [r["Id"] for r in self.query(f"SELECT Id FROM Note WHERE ParentId IN ({parents})")]
+        doomed += [r["Id"] for r in self.query(f"SELECT Id FROM Task WHERE WhatId IN ({parents})")]
+        for i in range(0, len(doomed), 200):   # the composite API takes up to 200 ids per call
+            self._req("DELETE", f"{API}/composite/sobjects",
+                      params={"ids": ",".join(doomed[i:i + 200]), "allOrNone": "false"})
+        return len(doomed)
+
     def upsert_demo_accounts(self) -> int:
         from ops_hub.systems import SEED
 

@@ -45,6 +45,7 @@ async def run_case(case: dict, model: str | None, reasoning: bool = False) -> di
         sf = Salesforce(settings.salesforce_domain, settings.salesforce_client_id,
                         settings.salesforce_client_secret.get_secret_value())
         sf.upsert_demo_accounts()
+        sf.reset_demo_activity()   # notes and tasks from earlier runs (Recycle Bin, 15 days)
     # CRM records are checked by creation time, so earlier runs in the same org don't count
     since = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     # --reasoning forces thinking on for every agent; otherwise each agent's own setting applies
