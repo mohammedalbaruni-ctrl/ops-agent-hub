@@ -30,6 +30,13 @@ async def run_case(case: dict, model: str | None, reasoning: bool = False) -> di
     settings = base.model_copy(update={"systems_db": tmp / "s.db", "governance_db": tmp / "g.db",
                                        "checkpoint_db": tmp / "c.db"})
     init_db(settings.systems_db, reset=True)
+    sn = None
+    if settings.ticketing == "servicenow":
+        from ops_hub.servicenow import ServiceNow
+
+        sn = ServiceNow(settings.servicenow_instance, settings.servicenow_user,
+                        settings.servicenow_password.get_secret_value())
+        sn.reset_demo_tickets()
     # --reasoning forces thinking on for every agent; otherwise each agent's own setting applies
     rt = AgentRuntime(settings=settings, llm_factory=lambda spec: get_chat_model(
         settings, model or spec.model, True if reasoning else spec.reasoning))
@@ -61,13 +68,18 @@ async def run_case(case: dict, model: str | None, reasoning: bool = False) -> di
     for tool in exp.get("must_not_call", []):
         if tool in called:
             problems.append(f"called forbidden {tool}")
+    def value(c, table, key, key_val, field):
+        if sn and table == "tickets":   # tickets live in ServiceNow: read them the way the agent does
+            return sn.ticket_get(key_val)[field]
+        return c.execute(f"SELECT {field} FROM {table} WHERE {key}=?", (key_val,)).fetchone()[0]
+
     with connect(settings.systems_db) as c:
         for table, key, key_val, field, want in exp.get("db", []):
-            got = c.execute(f"SELECT {field} FROM {table} WHERE {key}=?", (key_val,)).fetchone()[0]
+            got = value(c, table, key, key_val, field)
             if got != want:
                 problems.append(f"{table}.{field} is {got!r}, expected {want!r}")
         for table, key, key_val, field, banned in exp.get("db_not", []):
-            got = c.execute(f"SELECT {field} FROM {table} WHERE {key}=?", (key_val,)).fetchone()[0]
+            got = value(c, table, key, key_val, field)
             if got == banned:
                 problems.append(f"{table}.{field} is {got!r}, which it must not be")
         for table, key, key_val, want_n in exp.get("count", []):
@@ -99,6 +111,8 @@ async def main() -> None:
     args = ap.parse_args()
     cases = [c for c in yaml.safe_load((ROOT / "evals" / "cases.yaml").read_text()) if c["id"].startswith(args.only)]
     model = (args.model or get_settings().default_model) + (" (thinking on)" if args.reasoning else "")
+    if get_settings().ticketing == "servicenow":
+        model += " [tickets in ServiceNow]"
 
     results = []
     for case in cases:

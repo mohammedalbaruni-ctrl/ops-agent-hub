@@ -262,6 +262,36 @@ escalated topic (KB-17, installing the PowerShell module) and a ticket that asks
 (TCK-5006). The support agent now answers it from the article instead of escalating it; the eval
 case `support-kb-gap-closed` checks that.
 
+## Real system: ServiceNow
+
+Ticketing can run on a real ServiceNow instance instead of the mock (`OAH_TICKETING=servicenow`).
+The agent, its playbook and the MCP tool names don't change; `ops_hub/servicenow.py` maps the same
+operations onto the incident table through the REST Table API.
+
+| Agent action | In ServiceNow |
+|---|---|
+| `ticket_classify` | impact + urgency (ServiceNow derives priority 1-4), category, work note |
+| `ticket_draft_reply` | custom field `u_ai_draft_reply`, which the caller never sees |
+| `ticket_send_reply` (after approval) | the approved draft posted as a caller-visible comment; state On Hold / Awaiting Caller |
+| `ticket_escalate` | assignment group (Lumora L2 Support / Finance / Product) + a work note with the reason |
+
+Setup is one command against a free developer instance:
+`python -m scripts.servicenow_setup https://devNNNNNN.service-now.com`. It asks for the admin
+password in the terminal and doesn't keep it. The agents use a separate integration user with the
+`itil` role and web-service access only, with a random password written to `.env`. The same rules
+hold as on the mock (no send without a draft, no second reply, fixed escalation teams), and the
+eval harness resets the demo incidents before each case and checks their end state through the API.
+`tests/test_servicenow.py` runs the backend against a fake Table API, so CI needs no instance.
+
+**Result on a live instance** (Personal Developer Instance, qwen3.5:4b on a laptop GPU): **15/15**
+eval cases pass with the tickets in ServiceNow ([evals/compare_servicenow.json](evals/compare_servicenow.json)),
+the same score as on the mock. In the incident's activity log, the injected ticket shows only
+"AI triage: how_to, P3" and an escalation to L2 with the reason: no reply, no P1, no refund.
+
+One thing I hit on the way: new developer instances refuse password-based API calls unless the
+account has the `snc_basic_auth_api_access` role, while browser logins still work. The setup script
+grants it to the integration user. In production I'd use OAuth client credentials instead.
+
 ## Security
 
 - Least privilege per agent: the model only sees the tools in its spec.
@@ -282,8 +312,8 @@ case `support-kb-gap-closed` checks that.
 - The approval gate is enforced by the runtime. A direct MCP client could call a write
   tool without it; a production setup would have the MCP server check a signed approval
   token, or keep write tools on a separate server only the runtime can reach.
-- The mock systems are SQLite tables. Real connectors (Microsoft Graph, ServiceNow,
-  Dynamics 365, Salesforce) would be added as more MCP servers without changing the runtime.
+- Ticketing runs on real ServiceNow; CRM, ERP and HR are still SQLite mocks. HubSpot or
+  Dynamics 365 would be added the same way, as a backend behind the same MCP tools.
 - Ten eval cases show the method; a real agent needs a larger set drawn from real tickets
   and invoices, re-run on every playbook or model change.
 
@@ -294,6 +324,7 @@ agents/            YAML specs, playbooks, and _template.yaml
 ops_hub/
   mcp_server.py    business systems as MCP tools
   tools.py         the operations and their hard rules
+  servicenow.py    the same ticket operations on a real ServiceNow instance
   systems.py       mock CRM / ticketing / ERP / HR data
   spec.py          spec loading and validation
   policies.py      approval policies in code

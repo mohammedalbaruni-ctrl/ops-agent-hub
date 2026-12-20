@@ -84,7 +84,11 @@ class AgentRuntime:
             "transport": "stdio", "command": sys.executable, "args": ["-m", "ops_hub.mcp_server"],
             "env": {**os.environ, "OAH_SYSTEMS_DB": str(self.settings.systems_db),
                     "OAH_KB_SEARCH": self.settings.kb_search, "OAH_EMBEDDING_MODEL": self.settings.embedding_model,
-                    "OAH_OLLAMA_BASE_URL": self.settings.ollama_base_url}, "cwd": str(ROOT),
+                    "OAH_OLLAMA_BASE_URL": self.settings.ollama_base_url,
+                    "OAH_TICKETING": self.settings.ticketing,
+                    "OAH_SERVICENOW_INSTANCE": self.settings.servicenow_instance,
+                    "OAH_SERVICENOW_USER": self.settings.servicenow_user,
+                    "OAH_SERVICENOW_PASSWORD": self.settings.servicenow_password.get_secret_value()}, "cwd": str(ROOT),
         }})
         async with client.session("systems") as session:
             all_tools = {t.name: t for t in await load_mcp_tools(session)}

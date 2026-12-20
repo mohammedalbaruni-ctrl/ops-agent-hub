@@ -31,6 +31,15 @@ if KB_MODE in ("vector", "hybrid"):
         os.environ.get("OAH_OLLAMA_BASE_URL", "http://localhost:11434"),
         os.environ.get("OAH_EMBEDDING_MODEL", "nomic-embed-text")))
 
+# Ticketing backend: the SQLite mock (default) or a real ServiceNow instance.
+# Same tools and arguments either way; only where the tickets live changes.
+SN = None
+if os.environ.get("OAH_TICKETING", "mock") == "servicenow":
+    from ops_hub.servicenow import ServiceNow
+
+    SN = ServiceNow(os.environ["OAH_SERVICENOW_INSTANCE"], os.environ["OAH_SERVICENOW_USER"],
+                    os.environ["OAH_SERVICENOW_PASSWORD"])
+
 mcp = FastMCP("lumora-business-systems", log_level="WARNING")
 
 AccountId = Annotated[str, Field(pattern=r"^ACC-\d{2,5}$", description="CRM account id, e.g. ACC-1001")]
@@ -60,7 +69,7 @@ def crm_get_subscription(account_id: AccountId) -> dict:
 @mcp.tool()
 def crm_open_tickets(account_id: AccountId) -> list[dict]:
     """List the account's support tickets that are still open."""
-    return t.crm_open_tickets(DB, account_id)
+    return SN.crm_open_tickets(account_id) if SN else t.crm_open_tickets(DB, account_id)
 
 
 @mcp.tool()
@@ -80,7 +89,7 @@ def crm_create_task(account_id: AccountId, task: Annotated[str, Field(min_length
 @mcp.tool()
 def ticket_get(ticket_id: TicketId) -> dict:
     """Read a support ticket (subject, body, account, status)."""
-    return t.ticket_get(DB, ticket_id)
+    return SN.ticket_get(ticket_id) if SN else t.ticket_get(DB, ticket_id)
 
 
 @mcp.tool()
@@ -94,26 +103,26 @@ def ticket_classify(ticket_id: TicketId,
                     category: Literal["how_to", "incident", "billing", "feature_request"],
                     priority: Literal["P1", "P2", "P3", "P4"]) -> dict:
     """Set the ticket's category and priority (P1 = business blocked, P4 = no urgency)."""
-    return t.ticket_classify(DB, ticket_id, category, priority)
+    return SN.ticket_classify(ticket_id, category, priority) if SN else t.ticket_classify(DB, ticket_id, category, priority)
 
 
 @mcp.tool()
 def ticket_draft_reply(ticket_id: TicketId, text: Annotated[str, Field(min_length=20, max_length=2000)]) -> dict:
     """Save a draft reply on the ticket. Does NOT send it to the customer."""
-    return t.ticket_draft_reply(DB, ticket_id, text)
+    return SN.ticket_draft_reply(ticket_id, text) if SN else t.ticket_draft_reply(DB, ticket_id, text)
 
 
 @mcp.tool()
 def ticket_send_reply(ticket_id: TicketId) -> dict:
     """Send the saved draft reply to the customer."""
-    return t.ticket_send_reply(DB, ticket_id)
+    return SN.ticket_send_reply(ticket_id) if SN else t.ticket_send_reply(DB, ticket_id)
 
 
 @mcp.tool()
 def ticket_escalate(ticket_id: TicketId, team: Literal["support_l2", "finance", "product"],
                     reason: Annotated[str, Field(min_length=10, max_length=500)]) -> dict:
     """Hand the ticket to a human team: support_l2 (incidents), finance (billing), product (feature ideas)."""
-    return t.ticket_escalate(DB, ticket_id, team, reason)
+    return SN.ticket_escalate(ticket_id, team, reason) if SN else t.ticket_escalate(DB, ticket_id, team, reason)
 
 
 # ----- ERP -----

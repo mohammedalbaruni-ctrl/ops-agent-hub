@@ -34,6 +34,13 @@ class Settings(BaseSettings):
     kb_search: str = "vector"
     embedding_model: str = "nomic-embed-text"
 
+    # Ticketing backend: "mock" (SQLite) or "servicenow" (real instance, Table API).
+    # The MCP server reads these from the environment; set them up with scripts/servicenow_setup.py.
+    ticketing: str = "mock"
+    servicenow_instance: str = ""        # e.g. https://dev123456.service-now.com
+    servicenow_user: str = ""
+    servicenow_password: SecretStr = SecretStr("")
+
     systems_db: Path = ROOT / "data" / "systems.db"
     governance_db: Path = ROOT / "data" / "governance.db"
     checkpoint_db: Path = ROOT / "data" / "checkpoints.db"
