@@ -17,7 +17,7 @@ The model sits behind one setting, so LM Studio, vLLM or Azure OpenAI work too, 
 agent can use a different model.
 
 Built with LangGraph, the Model Context Protocol (MCP), FastAPI, SQLite, DuckDB, Streamlit and
-Ollama (Qwen 3.5 4B), with ticketing on a real ServiceNow instance.
+Ollama (Qwen 3.5 4B), with ticketing on a real ServiceNow instance and the CRM on a real Salesforce org.
 
 **Live demo:** [oah-demo on Azure Container Apps](https://oah-demo.kindwater-ed2a247f.germanywestcentral.azurecontainerapps.io/)
 (read-only dashboard). The agents run in the cloud on gpt-4.1-mini (Azure OpenAI) against the
@@ -273,6 +273,34 @@ escalated topic (KB-17, installing the PowerShell module) and a ticket that asks
 (TCK-5006). The support agent now answers it from the article instead of escalating it; the eval
 case `support-kb-gap-closed` checks that.
 
+## Real system: Salesforce
+
+The four CRM tools can run on a real Salesforce org (`OAH_CRM=salesforce`, `ops_hub/salesforce.py`).
+Same tool names, arguments and rules (no duplicate note on the same day, task due within 60 days);
+open tickets still come from the ticketing system, so an agent can use ServiceNow and Salesforce in
+the same run.
+
+| Agent action | In Salesforce |
+|---|---|
+| `crm_get_account` / `crm_get_subscription` | Account, found by the external id `Lumora_Account_Id__c`; ARR = AnnualRevenue, plus custom fields for tier, CSM, plan, renewal date and seats |
+| `crm_add_note` | a Note on the Account |
+| `crm_create_task` | a Task on the Account with its due date (ActivityDate) |
+
+Sign-in is **OAuth 2.0 client credentials** through an External Client App: no user password,
+just a consumer key and secret that live in `.env`, and Salesforce runs every call as the app's
+"Run As" user. `python -m scripts.salesforce_setup https://<domain>.my.salesforce.com` creates the
+custom fields (Tooling API), a permission set that grants exactly those fields (fields made
+through the API are invisible until someone is granted them) and the demo accounts.
+`tests/test_salesforce.py` runs the backend against a fake API, including an expired token being
+renewed once.
+
+**Result:** the renewal agent passes its 3 cases with the CRM in Salesforce and the tickets in
+ServiceNow at the same time; the evals check the notes and tasks it created in Salesforce since
+the case started. In the org, the high-risk account shows the agent's note ("Renewal risk: High.
+Reasons: seat usage 56%...") and a high-priority task for the CSM due in 7 days.
+In production the Run As user would be a dedicated API-only integration user with only the
+permission set, not an admin.
+
 ## Data warehouse and the BI agent
 
 `python -m scripts.build_warehouse` loads six months of operations history into a DuckDB star
@@ -364,8 +392,8 @@ build happens on GitHub.
 - The approval gate is enforced by the runtime. A direct MCP client could call a write
   tool without it; a production setup would have the MCP server check a signed approval
   token, or keep write tools on a separate server only the runtime can reach.
-- Ticketing runs on real ServiceNow; CRM, ERP and HR are still SQLite mocks. HubSpot or
-  Dynamics 365 would be added the same way, as a backend behind the same MCP tools.
+- Ticketing runs on real ServiceNow and the CRM on real Salesforce; ERP and HR are still SQLite
+  mocks. Odoo or Dynamics 365 would be added the same way, as a backend behind the same MCP tools.
 - Ten eval cases show the method; a real agent needs a larger set drawn from real tickets
   and invoices, re-run on every playbook or model change.
 
@@ -377,6 +405,7 @@ ops_hub/
   mcp_server.py    business systems as MCP tools
   tools.py         the operations and their hard rules
   servicenow.py    the same ticket operations on a real ServiceNow instance
+  salesforce.py    the same CRM operations on a real Salesforce org
   warehouse.py     DuckDB star schema and read-only SQL for the BI agent
   systems.py       mock CRM / ticketing / ERP / HR data
   spec.py          spec loading and validation

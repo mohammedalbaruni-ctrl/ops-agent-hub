@@ -35,11 +35,11 @@ def strong_password() -> str:
     return core + secrets.choice(string.ascii_uppercase) + secrets.choice(string.digits) + "!"
 
 
-def set_env(updates: dict[str, str]) -> None:
+def set_env(updates: dict[str, str], header: str = "ServiceNow (written by scripts/servicenow_setup.py)") -> None:
     path = ROOT / ".env"
     lines = path.read_text().splitlines() if path.exists() else []
     keep = [ln for ln in lines if ln.split("=", 1)[0].strip() not in updates]
-    keep += ["", "# ServiceNow (written by scripts/servicenow_setup.py)"] + [f"{k}={v}" for k, v in updates.items()]
+    keep += ["", f"# {header}"] + [f"{k}={v}" for k, v in updates.items()]
     path.write_text("\n".join(keep) + "\n")
 
 

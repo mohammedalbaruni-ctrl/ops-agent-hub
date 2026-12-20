@@ -40,6 +40,15 @@ if os.environ.get("OAH_TICKETING", "mock") == "servicenow":
     SN = ServiceNow(os.environ["OAH_SERVICENOW_INSTANCE"], os.environ["OAH_SERVICENOW_USER"],
                     os.environ["OAH_SERVICENOW_PASSWORD"])
 
+# CRM backend: the SQLite mock (default) or a real Salesforce org. Open tickets always come
+# from the ticketing backend above.
+SF = None
+if os.environ.get("OAH_CRM", "mock") == "salesforce":
+    from ops_hub.salesforce import Salesforce
+
+    SF = Salesforce(os.environ["OAH_SALESFORCE_DOMAIN"], os.environ["OAH_SALESFORCE_CLIENT_ID"],
+                    os.environ["OAH_SALESFORCE_CLIENT_SECRET"])
+
 mcp = FastMCP("lumora-business-systems", log_level="WARNING")
 
 AccountId = Annotated[str, Field(pattern=r"^ACC-\d{2,5}$", description="CRM account id, e.g. ACC-1001")]
@@ -57,13 +66,13 @@ class OnboardingTask(BaseModel):
 @mcp.tool()
 def crm_get_account(account_id: AccountId) -> dict:
     """Get a customer account: name, tier (Enterprise / Mid-market / SMB), ARR and CSM."""
-    return t.crm_get_account(DB, account_id)
+    return SF.crm_get_account(account_id) if SF else t.crm_get_account(DB, account_id)
 
 
 @mcp.tool()
 def crm_get_subscription(account_id: AccountId) -> dict:
     """Get the account's subscription: plan, renewal date, seats purchased and active, seat usage %."""
-    return t.crm_get_subscription(DB, account_id)
+    return SF.crm_get_subscription(account_id) if SF else t.crm_get_subscription(DB, account_id)
 
 
 @mcp.tool()
@@ -75,14 +84,14 @@ def crm_open_tickets(account_id: AccountId) -> list[dict]:
 @mcp.tool()
 def crm_add_note(account_id: AccountId, note: Annotated[str, Field(min_length=10, max_length=1000)]) -> dict:
     """Add a note to the account in the CRM."""
-    return t.crm_add_note(DB, account_id, note)
+    return SF.crm_add_note(account_id, note) if SF else t.crm_add_note(DB, account_id, note)
 
 
 @mcp.tool()
 def crm_create_task(account_id: AccountId, task: Annotated[str, Field(min_length=10, max_length=300)],
                     due_in_days: Annotated[int, Field(ge=1, le=60)]) -> dict:
     """Create a follow-up task for the account's customer success manager (CSM)."""
-    return t.crm_create_task(DB, account_id, task, due_in_days)
+    return SF.crm_create_task(account_id, task, due_in_days) if SF else t.crm_create_task(DB, account_id, task, due_in_days)
 
 
 # ----- Ticketing -----

@@ -41,6 +41,13 @@ class Settings(BaseSettings):
     servicenow_user: str = ""
     servicenow_password: SecretStr = SecretStr("")
 
+    # CRM backend: "mock" (SQLite) or "salesforce" (OAuth client credentials). Set up with
+    # scripts/salesforce_setup.py.
+    crm: str = "mock"
+    salesforce_domain: str = ""          # e.g. https://orgfarm-xxxx-dev-ed.develop.my.salesforce.com
+    salesforce_client_id: str = ""
+    salesforce_client_secret: SecretStr = SecretStr("")
+
     systems_db: Path = ROOT / "data" / "systems.db"
     warehouse_db: Path = ROOT / "data" / "warehouse.duckdb"
     governance_db: Path = ROOT / "data" / "governance.db"

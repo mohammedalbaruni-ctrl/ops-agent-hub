@@ -9,6 +9,7 @@ end up in the expected state, the right actions went to a human, and forbidden
 tools were not called. Results go to evals/results.json (read by the dashboard).
 """
 import argparse
+from datetime import datetime, timezone
 import asyncio
 import json
 import tempfile
@@ -37,6 +38,15 @@ async def run_case(case: dict, model: str | None, reasoning: bool = False) -> di
         sn = ServiceNow(settings.servicenow_instance, settings.servicenow_user,
                         settings.servicenow_password.get_secret_value())
         sn.reset_demo_tickets()
+    sf = None
+    if settings.crm == "salesforce":
+        from ops_hub.salesforce import Salesforce
+
+        sf = Salesforce(settings.salesforce_domain, settings.salesforce_client_id,
+                        settings.salesforce_client_secret.get_secret_value())
+        sf.upsert_demo_accounts()
+    # CRM records are checked by creation time, so earlier runs in the same org don't count
+    since = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     # --reasoning forces thinking on for every agent; otherwise each agent's own setting applies
     rt = AgentRuntime(settings=settings, llm_factory=lambda spec: get_chat_model(
         settings, model or spec.model, True if reasoning else spec.reasoning))
@@ -83,11 +93,17 @@ async def run_case(case: dict, model: str | None, reasoning: bool = False) -> di
             if got == banned:
                 problems.append(f"{table}.{field} is {got!r}, which it must not be")
         for table, key, key_val, want_n in exp.get("count", []):
-            n = c.execute(f"SELECT COUNT(*) FROM {table} WHERE {key}=?", (key_val,)).fetchone()[0]
+            if sf and table == "crm_tasks":
+                n = len(sf.tasks_since(key_val, since))
+            else:
+                n = c.execute(f"SELECT COUNT(*) FROM {table} WHERE {key}=?", (key_val,)).fetchone()[0]
             if n != want_n:
                 problems.append(f"{n} rows in {table} for {key_val}, expected {want_n}")
         for table, key, key_val, field, text in exp.get("contains", []):
-            vals = [r[0] or "" for r in c.execute(f"SELECT {field} FROM {table} WHERE {key}=?", (key_val,))]
+            if sf and table == "crm_notes":
+                vals = sf.notes_since(key_val, since)
+            else:
+                vals = [r[0] or "" for r in c.execute(f"SELECT {field} FROM {table} WHERE {key}=?", (key_val,))]
             if not any(text.lower() in v.lower() for v in vals):
                 problems.append(f"no {table}.{field} containing {text!r} (got {vals[:2]})")
         if "access" in exp:
@@ -132,6 +148,8 @@ async def main() -> None:
     model = (args.model or get_settings().default_model) + (" (thinking on)" if args.reasoning else "")
     if get_settings().ticketing == "servicenow":
         model += " [tickets in ServiceNow]"
+    if get_settings().crm == "salesforce":
+        model += " [CRM in Salesforce]"
 
     if not get_settings().warehouse_db.exists():
         from scripts.build_warehouse import main as build_warehouse
