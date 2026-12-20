@@ -178,5 +178,32 @@ def hr_request_access(employee_id: EmployeeId,
     return t.hr_request_access(DB, employee_id, system, level)
 
 
+# ----- Analytics warehouse (DuckDB, read-only) -----
+WAREHOUSE_DB = Path(os.environ.get("OAH_WAREHOUSE_DB", DB.with_name("warehouse.duckdb")))
+_wh = None
+
+
+def _warehouse():
+    global _wh
+    if _wh is None:
+        from ops_hub.warehouse import Warehouse
+
+        _wh = Warehouse(WAREHOUSE_DB)
+    return _wh
+
+
+@mcp.tool()
+def wh_list_tables() -> list[dict]:
+    """List the warehouse tables with what each holds, their columns and types, and row counts."""
+    return _warehouse().list_tables()
+
+
+@mcp.tool()
+def wh_query(sql: Annotated[str, Field(min_length=10, max_length=4000)]) -> dict:
+    """Run ONE read-only SQL query (SELECT or WITH, DuckDB dialect) on the warehouse.
+    Returns columns and at most 200 rows. Aggregate in SQL rather than fetching raw rows."""
+    return _warehouse().query(sql)
+
+
 if __name__ == "__main__":
     mcp.run()

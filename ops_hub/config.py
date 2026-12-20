@@ -42,6 +42,7 @@ class Settings(BaseSettings):
     servicenow_password: SecretStr = SecretStr("")
 
     systems_db: Path = ROOT / "data" / "systems.db"
+    warehouse_db: Path = ROOT / "data" / "warehouse.duckdb"
     governance_db: Path = ROOT / "data" / "governance.db"
     checkpoint_db: Path = ROOT / "data" / "checkpoints.db"
     agents_dir: Path = ROOT / "agents"

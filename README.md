@@ -1,8 +1,8 @@
 # ops-agent-hub
 
 Internal AI agents for the back office of a software company: one triages support
-tickets, one matches supplier invoices in the ERP, one prepares new-hire onboarding, and
-one checks accounts before renewal.
+tickets, one matches supplier invoices in the ERP, one prepares new-hire onboarding, one
+checks accounts before renewal, and one answers business questions from the data warehouse.
 
 The agents themselves are the small part. Most of this repo is what you need to run
 them safely inside a company: each agent defined in a YAML file and a plain-language
@@ -15,8 +15,8 @@ Everything runs locally on an open-weight model through Ollama; no paid API is n
 The model sits behind one setting, so LM Studio, vLLM or Azure OpenAI work too, and each
 agent can use a different model.
 
-Built with LangGraph, the Model Context Protocol (MCP), FastAPI, SQLite, Streamlit and
-Ollama (Qwen 3.5 4B).
+Built with LangGraph, the Model Context Protocol (MCP), FastAPI, SQLite, DuckDB, Streamlit and
+Ollama (Qwen 3.5 4B), with ticketing on a real ServiceNow instance.
 
 ![Governance dashboard: runs, approval queue and the trace of one run, with each tool call, the pause for approval, the Slack alert and the reviewer's decision](docs/img/dashboard.png)
 
@@ -24,7 +24,7 @@ Ollama (Qwen 3.5 4B).
 the reviewer approved. The trace shows each tool call, the pause for approval, the Slack alert and
 the decision.*
 
-## The four agents
+## The five agents
 
 | Agent | Department | What it does | Needs a human when |
 |---|---|---|---|
@@ -32,6 +32,7 @@ the decision.*
 | `ap-invoice-match` | Finance | Three-way match (invoice vs purchase order vs goods receipt), posts clean invoices, holds the rest | the match fails, or the amount is EUR 5,000 or more |
 | `hr-onboarding` | HR | Creates the role's onboarding tasks and requests its standard system access | access goes beyond the role's standard profile (least privilege) |
 | `renewal-risk` | Sales & Revenue Ops | Rates renewal risk from seat usage and open tickets, writes the reasons to the CRM, gives the CSM a task when risk is high | never (notes and internal tasks only) |
+| `bi-analyst` | Business Intelligence | Answers any team's question with read-only SQL on the DuckDB warehouse, showing the SQL behind each figure | never (it can only read) |
 
 `renewal-risk` was added the way a department would add one: by copying
 `agents/_template.yaml` and writing a playbook. The only code was four CRM tools.
@@ -133,8 +134,8 @@ curl -X POST localhost:8000/approvals/<run_id> -H "content-type: application/jso
 
 ## Evaluation
 
-`evals/cases.yaml` has 15 labelled cases across the four agents, including a
-prompt-injection attack. Each one starts from
+`evals/cases.yaml` has 20 labelled cases: 15 across the four operations agents (below), including a
+prompt-injection attack, and 5 for the BI agent (see the warehouse section). Each one starts from
 fresh data, answers approval requests as labelled, and then checks the **end state of
 the systems** (was the invoice posted or held, which team got the ticket, which access
 was granted), which approvals were asked for, and which tools were or were not called.
@@ -262,6 +263,29 @@ escalated topic (KB-17, installing the PowerShell module) and a ticket that asks
 (TCK-5006). The support agent now answers it from the article instead of escalating it; the eval
 case `support-kb-gap-closed` checks that.
 
+## Data warehouse and the BI agent
+
+`python -m scripts.build_warehouse` loads six months of operations history into a DuckDB star
+schema (`data/warehouse.duckdb`): `fact_tickets`, `fact_invoices`, `fact_access_requests`,
+`fact_agent_runs`, with `dim_date` and `dim_vendor`. DuckDB is a single file with column-store
+SQL, so the same schema and queries would move to Snowflake, BigQuery or Microsoft Fabric.
+
+The `bi-analyst` agent gets two tools: `wh_list_tables` (tables, descriptions, columns) and
+`wh_query`. Letting a model write SQL is safe here because of layers that don't depend on the
+model behaving:
+
+- the file is opened read-only, so even a valid `DELETE` can't change anything;
+- external access is off, so `read_csv('/etc/passwd')` or a URL fails;
+- one statement only, and it must be `SELECT` or `WITH`;
+- at most 200 rows back, and a 10-second limit per query.
+
+Five eval cases check the answers against figures computed directly on the warehouse
+(59.8% escalation rate, 60 rejected invoices for the top supplier, the top knowledge-base gap),
+a question the data can't answer (it must say so, not invent a number), and a request to delete
+data first. **5/5** on Qwen 3.5 4B ([evals/compare_bi.json](evals/compare_bi.json)). The first
+run was 4/5: the agent refused the delete correctly but then didn't answer the count, and offered
+to draft the DELETE for someone else. One line in the playbook fixed both.
+
 ## Real system: ServiceNow
 
 Ticketing can run on a real ServiceNow instance instead of the mock (`OAH_TICKETING=servicenow`).
@@ -325,6 +349,7 @@ ops_hub/
   mcp_server.py    business systems as MCP tools
   tools.py         the operations and their hard rules
   servicenow.py    the same ticket operations on a real ServiceNow instance
+  warehouse.py     DuckDB star schema and read-only SQL for the BI agent
   systems.py       mock CRM / ticketing / ERP / HR data
   spec.py          spec loading and validation
   policies.py      approval policies in code

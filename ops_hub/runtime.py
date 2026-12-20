@@ -85,6 +85,7 @@ class AgentRuntime:
             "env": {**os.environ, "OAH_SYSTEMS_DB": str(self.settings.systems_db),
                     "OAH_KB_SEARCH": self.settings.kb_search, "OAH_EMBEDDING_MODEL": self.settings.embedding_model,
                     "OAH_OLLAMA_BASE_URL": self.settings.ollama_base_url,
+                    "OAH_WAREHOUSE_DB": str(self.settings.warehouse_db),
                     "OAH_TICKETING": self.settings.ticketing,
                     "OAH_SERVICENOW_INSTANCE": self.settings.servicenow_instance,
                     "OAH_SERVICENOW_USER": self.settings.servicenow_user,

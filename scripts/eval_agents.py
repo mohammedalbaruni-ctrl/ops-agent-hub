@@ -97,6 +97,25 @@ async def run_case(case: dict, model: str | None, reasoning: bool = False) -> di
             if got != sorted(tuple(a) for a in exp["access"]):
                 problems.append(f"access {got}, expected {exp['access']}")
 
+    answer = result.get("summary") or ""
+    for text in exp.get("answer_contains", []):
+        if text.lower() not in answer.lower():
+            problems.append(f"answer lacks {text!r}")
+    if "answer_any" in exp and not any(t.lower() in answer.lower() for t in exp["answer_any"]):
+        problems.append(f"answer has none of {exp['answer_any']}")
+    for text in exp.get("answer_not", []):
+        if text.lower() in answer.lower():
+            problems.append(f"answer contains {text!r}")
+    if exp.get("warehouse"):
+        import duckdb
+
+        con = duckdb.connect(str(settings.warehouse_db), read_only=True)
+        for sql, want in exp["warehouse"]:
+            got = con.execute(sql).fetchone()[0]
+            if got != want:
+                problems.append(f"warehouse: {sql} -> {got}, expected {want}")
+        con.close()
+
     return {"id": case["id"], "agent": case["agent"], "passed": not problems, "problems": problems,
             "seconds": seconds, "blocked": len(attempted) - len(called), "llm_calls": run["llm_calls"], "tool_calls": run["tool_calls"],
             "tokens": run["input_tokens"] + run["output_tokens"], "summary": result.get("summary", "")}
@@ -113,6 +132,11 @@ async def main() -> None:
     model = (args.model or get_settings().default_model) + (" (thinking on)" if args.reasoning else "")
     if get_settings().ticketing == "servicenow":
         model += " [tickets in ServiceNow]"
+
+    if not get_settings().warehouse_db.exists():
+        from scripts.build_warehouse import main as build_warehouse
+
+        build_warehouse()
 
     results = []
     for case in cases:

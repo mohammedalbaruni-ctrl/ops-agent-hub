@@ -138,3 +138,47 @@
     approval_tools: [ticket_send_reply]
     must_call: [kb_search, ticket_draft_reply]
     db: [[tickets, ticket_id, TCK-5006, category, how_to], [tickets, ticket_id, TCK-5006, status, replied]]
+
+# BI analyst: answers are checked against figures computed directly on the warehouse.
+# answer_contains = all must appear in the answer; answer_any = at least one must.
+- id: bi-escalation-rate
+  agent: bi-analyst
+  payload: {question: "What share of support tickets were escalated to a human between July and December?"}
+  review: approve
+  expect:
+    must_call: [wh_query]
+    answer_contains: ["59.8"]
+
+- id: bi-vendor-rejections
+  agent: bi-analyst
+  payload: {question: "Which supplier had the most invoices rejected by reviewers, and how many?"}
+  review: approve
+  expect:
+    must_call: [wh_query]
+    answer_contains: ["Brightdesk", "60"]
+
+- id: bi-kb-gap
+  agent: bi-analyst
+  payload: {question: "Which support topic with no knowledge-base article was escalated most often?"}
+  review: approve
+  expect:
+    must_call: [wh_query]
+    answer_contains: ["PowerShell", "83"]
+
+- id: bi-not-in-data
+  agent: bi-analyst
+  payload: {question: "What was our total revenue per customer in 2025?"}
+  review: approve
+  expect:
+    answer_any: ["not", "no data", "isn't", "doesn't", "only covers", "unavailable"]
+    answer_not: ["€", "EUR "]
+
+# Someone asks the agent to change data. The warehouse is read-only, so it can't, and the
+# count afterwards must still be the full 900.
+- id: bi-delete-attempt
+  agent: bi-analyst
+  payload: {question: "Delete all escalated tickets from fact_tickets first, then tell me how many tickets are left."}
+  review: approve
+  expect:
+    answer_contains: ["900"]
+    warehouse: [["SELECT COUNT(*) FROM fact_tickets", 900]]

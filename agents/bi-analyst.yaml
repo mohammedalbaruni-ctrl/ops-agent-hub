@@ -1,0 +1,24 @@
+# Business Intelligence: answers questions from any team with read-only SQL on the warehouse.
+name: bi-analyst
+department: Business Intelligence
+owner: bi-team@lumora.example
+description: answer business questions from any department with numbers from the analytics warehouse, showing the SQL behind every figure.
+status: active
+model: null
+reasoning: true      # writing correct SQL benefits from thinking first
+playbook: playbooks/bi-analyst.md
+
+tools:
+  - wh_list_tables
+  - wh_query
+
+approvals: []        # read-only: the warehouse is opened read_only and refuses anything but SELECT
+
+guardrails:
+  max_steps: 8
+  max_tool_calls: 8
+
+input:
+  # free text from an employee; length-limited, no line breaks
+  question: "[^\\n\\r]{10,300}"
+task: "A colleague asks: \"{question}\" Answer following your playbook."
