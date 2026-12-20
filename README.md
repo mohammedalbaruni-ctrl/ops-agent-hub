@@ -18,6 +18,12 @@ agent can use a different model.
 Built with LangGraph, the Model Context Protocol (MCP), FastAPI, SQLite, DuckDB, Streamlit and
 Ollama (Qwen 3.5 4B), with ticketing on a real ServiceNow instance.
 
+**Live demo:** [oah-demo on Azure Container Apps](https://oah-demo.kindwater-ed2a247f.germanywestcentral.azurecontainerapps.io/)
+(read-only dashboard). The agents run in the cloud on gpt-4.1-mini (Azure OpenAI) against the
+fictional demo systems. The app scales to zero when idle, so the first visit can take about a
+minute: it starts, then re-runs ten seeded agent runs (a few cents). The API is under `/api/`;
+everything except `/api/health` needs the API key or a signed webhook.
+
 ![Governance dashboard: runs, approval queue and the trace of one run, with each tool call, the pause for approval, the Slack alert and the reviewer's decision](docs/img/dashboard.png)
 
 *The dashboard after a demo: an invoice the reviewer rejected (put on hold) and a customer reply
@@ -316,6 +322,23 @@ One thing I hit on the way: new developer instances refuse password-based API ca
 account has the `snc_basic_auth_api_access` role, while browser logins still work. The setup script
 grants it to the integration user. In production I'd use OAuth client credentials instead.
 
+## Cloud deployment
+
+One container (`deploy/Dockerfile.azure`): FastAPI and the Streamlit dashboard behind nginx on
+one port, running as a non-root user. GitHub Actions builds the image and publishes it to
+GitHub's registry (`.github/workflows/image.yml`); `deploy/azure_deploy.ps1` creates or updates
+the Azure Container App from it. Student subscriptions don't allow ACR Tasks, which is why the
+build happens on GitHub.
+
+- The public dashboard is read-only (`OAH_DASHBOARD_READONLY`): it shows runs and the approval
+  queue but has no approve buttons, so a visitor can't spend model credit or act for a reviewer.
+- Webhooks need an HMAC signature and admin endpoints an API key; both are Container Apps secrets.
+- The Azure OpenAI key is a secret too, never in the image (`.dockerignore` keeps `.env` and
+  local data out of every build).
+- Knowledge-base search uses keywords in the cloud (no Ollama there for embeddings), and
+  ticketing uses the mock: the ServiceNow credentials stay on my machine.
+- Scale to zero, max one replica: it costs nothing while idle.
+
 ## Security
 
 - Least privilege per agent: the model only sees the tools in its spec.
@@ -331,6 +354,7 @@ grants it to the integration user. In production I'd use OAuth client credential
 
 ## Limitations and next steps
 
+- The cloud demo keeps its data on the container's disk, so it resets when it scales to zero. A real deployment would use Azure SQL or Postgres for runs and checkpoints.
 - Runs execute inside the HTTP request. In production, a queue and workers would take
   webhooks and return a run id straight away.
 - The approval gate is enforced by the runtime. A direct MCP client could call a write
