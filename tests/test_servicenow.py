@@ -77,8 +77,8 @@ def sn():
 def test_demo_tickets_load_and_read_back(sn):
     t = sn.ticket_get("TCK-5002")
     assert t["status"] == "open" and t["account_id"] == "ACC-1001" and t["incident"].startswith("INC")
-    assert sn.reset_demo_tickets() == 6
-    assert len(sn.fake.tables["incident"]) == 6          # reset reuses the incidents, no duplicates
+    assert sn.reset_demo_tickets() == 7
+    assert len(sn.fake.tables["incident"]) == 7          # reset reuses the incidents, no duplicates
 
 
 def test_classify_maps_priority_both_ways(sn):

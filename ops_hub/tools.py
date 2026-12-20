@@ -257,3 +257,60 @@ def hr_request_access(db, employee_id: str, system: str, level: str) -> dict:
         c.execute("INSERT INTO access_requests (employee_id, system, level, status) VALUES (?,?,?,?)",
                   (employee_id, system, level, status))
     return {"employee_id": employee_id, "system": system, "level": level, "status": status}
+
+
+# ---------- Product (backlog of feature requests) ----------
+
+def product_backlog_search(db, query: str) -> list[dict]:
+    """Backlog items whose title or description shares words with the query, best match first."""
+    if not 3 <= len(query) <= 200:
+        raise ToolError("query must be between 3 and 200 characters")
+    words = {w for w in re.findall(r"[a-z0-9]+", query.lower()) if len(w) > 2}
+    with connect(db) as c:
+        items = [dict(r) for r in c.execute("SELECT * FROM product_backlog")]
+    scored = []
+    for it in items:
+        text = set(re.findall(r"[a-z0-9]+", f"{it['title']} {it['description']}".lower()))
+        hits = len(words & text)
+        if hits:
+            scored.append((hits, it))
+    return [it for _, it in sorted(scored, key=lambda x: -x[0])[:3]]
+
+
+def _feedback(c, item_id: str, ticket_id: str, note: str) -> dict:
+    ticket = _one(c, "SELECT * FROM tickets WHERE ticket_id = ?", ticket_id, "Ticket")
+    if c.execute("SELECT 1 FROM product_feedback WHERE ticket_id = ?", (ticket_id,)).fetchone():
+        raise ToolError("this ticket is already linked to a backlog item")
+    acc = ticket["account_id"]
+    new_account = not c.execute("SELECT 1 FROM product_feedback WHERE item_id = ? AND account_id = ?",
+                                (item_id, acc)).fetchone()
+    arr = c.execute("SELECT arr_eur FROM accounts WHERE account_id = ?", (acc,)).fetchone()[0]
+    c.execute("INSERT INTO product_feedback (item_id, ticket_id, account_id, note, created) "
+              "VALUES (?, ?, ?, ?, date('now'))", (item_id, ticket_id, acc, note))
+    # an account asking twice counts as one more request but its ARR only once
+    c.execute("UPDATE product_backlog SET requests = requests + 1, arr_eur = arr_eur + ? WHERE item_id = ?",
+              (arr if new_account else 0, item_id))
+    return dict(_one(c, "SELECT * FROM product_backlog WHERE item_id = ?", item_id, "Backlog item"))
+
+
+def product_link_feedback(db, item_id: str, ticket_id: str, note: str) -> dict:
+    _check_id(item_id, "PB")
+    _check_id(ticket_id, "TCK")
+    if not 10 <= len(note) <= 500:
+        raise ToolError("note must be between 10 and 500 characters")
+    with connect(db) as c:
+        _one(c, "SELECT * FROM product_backlog WHERE item_id = ?", item_id, "Backlog item")
+        item = _feedback(c, item_id, ticket_id, note)
+    return {"linked": True, "item": item}
+
+
+def product_create_item(db, title: str, description: str, ticket_id: str) -> dict:
+    _check_id(ticket_id, "TCK")
+    if not 5 <= len(title) <= 80 or not 20 <= len(description) <= 500:
+        raise ToolError("title 5-80 characters, description 20-500 characters")
+    with connect(db) as c:
+        n = c.execute("SELECT COUNT(*) FROM product_backlog").fetchone()[0]
+        item_id = f"PB-{101 + n}"
+        c.execute("INSERT INTO product_backlog VALUES (?, ?, ?, 'proposed', 0, 0)", (item_id, title, description))
+        item = _feedback(c, item_id, ticket_id, "first request")
+    return {"created": True, "item": item}

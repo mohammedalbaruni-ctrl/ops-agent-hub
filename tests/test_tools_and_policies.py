@@ -90,3 +90,29 @@ def test_same_note_cannot_be_added_twice(db):
     t.crm_add_note(db, "ACC-1003", "Renewal risk: Low - usage 100%")
     with pytest.raises(t.ToolError, match="already saved"):
         t.crm_add_note(db, "ACC-1003", "Renewal risk: Low - usage 100%")
+
+
+# ---------- Product backlog ----------
+
+def test_backlog_search_finds_the_scheduling_item(db):
+    assert t.product_backlog_search(db, "schedule reports weekly")[0]["item_id"] == "PB-101"
+    assert t.product_backlog_search(db, "slack alerts policy change") == [] or \
+        all(i["item_id"] != "PB-101" for i in t.product_backlog_search(db, "slack alerts"))
+
+
+def test_linking_counts_requests_and_arr_once_per_account(db):
+    before = t.product_backlog_search(db, "scheduled reports")[0]
+    after = t.product_link_feedback(db, "PB-101", "TCK-5004", "Wants weekly instead of daily reports")["item"]
+    assert after["requests"] == before["requests"] + 1
+    assert after["arr_eur"] > before["arr_eur"]
+    with pytest.raises(t.ToolError, match="already linked"):
+        t.product_link_feedback(db, "PB-101", "TCK-5004", "same ticket again, must be refused")
+    # a second ticket from the same account adds a request but not the ARR again
+    again = t.product_link_feedback(db, "PB-101", "TCK-5003", "same account, another request")["item"]
+    assert again["requests"] == after["requests"] + 1 and again["arr_eur"] == after["arr_eur"]
+
+
+def test_new_item_is_proposed_and_linked(db):
+    r = t.product_create_item(db, "Slack alerts for policy changes",
+                              "Send an alert to a Slack channel when a conditional access policy changes.", "TCK-5007")
+    assert r["item"]["item_id"] == "PB-105" and r["item"]["status"] == "proposed" and r["item"]["requests"] == 1

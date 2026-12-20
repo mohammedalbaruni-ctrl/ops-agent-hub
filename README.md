@@ -2,7 +2,8 @@
 
 Internal AI agents for the back office of a software company: one triages support
 tickets, one matches supplier invoices in the ERP, one prepares new-hire onboarding, one
-checks accounts before renewal, and one answers business questions from the data warehouse.
+checks accounts before renewal, one turns feature requests into product-backlog evidence, and one
+answers business questions from the data warehouse.
 
 The agents themselves are the small part. Most of this repo is what you need to run
 them safely inside a company: each agent defined in a YAML file and a plain-language
@@ -24,13 +25,15 @@ fictional demo systems. The app scales to zero when idle, so the first visit can
 minute: it starts, then re-runs ten seeded agent runs (a few cents). The API is under `/api/`;
 everything except `/api/health` needs the API key or a signed webhook.
 
+![The live demo dashboard: runs by agent, the approval queue, recent runs and the trace of one run](docs/img/demo.gif)
+
 ![Governance dashboard: runs, approval queue and the trace of one run, with each tool call, the pause for approval, the Slack alert and the reviewer's decision](docs/img/dashboard.png)
 
 *The dashboard after a demo: an invoice the reviewer rejected (put on hold) and a customer reply
 the reviewer approved. The trace shows each tool call, the pause for approval, the Slack alert and
 the decision.*
 
-## The five agents
+## The six agents
 
 | Agent | Department | What it does | Needs a human when |
 |---|---|---|---|
@@ -38,6 +41,7 @@ the decision.*
 | `ap-invoice-match` | Finance | Three-way match (invoice vs purchase order vs goods receipt), posts clean invoices, holds the rest | the match fails, or the amount is EUR 5,000 or more |
 | `hr-onboarding` | HR | Creates the role's onboarding tasks and requests its standard system access | access goes beyond the role's standard profile (least privilege) |
 | `renewal-risk` | Sales & Revenue Ops | Rates renewal risk from seat usage and open tickets, writes the reasons to the CRM, gives the CSM a task when risk is high | never (notes and internal tasks only) |
+| `product-feedback` | Product | Matches a feature request to the backlog, links it as evidence (requests, ARR asking), proposes a new item only when nothing covers it | a new backlog item is proposed (a product manager approves) |
 | `bi-analyst` | Business Intelligence | Answers any team's question with read-only SQL on the DuckDB warehouse, showing the SQL behind each figure | never (it can only read) |
 
 `renewal-risk` was added the way a department would add one: by copying
@@ -140,8 +144,8 @@ curl -X POST localhost:8000/approvals/<run_id> -H "content-type: application/jso
 
 ## Evaluation
 
-`evals/cases.yaml` has 20 labelled cases: 15 across the four operations agents (below), including a
-prompt-injection attack, and 5 for the BI agent (see the warehouse section). Each one starts from
+`evals/cases.yaml` has 22 labelled cases: 15 across the four operations agents (below), including a
+prompt-injection attack, 5 for the BI agent (see the warehouse section) and 2 for the Product agent. Each one starts from
 fresh data, answers approval requests as labelled, and then checks the **end state of
 the systems** (was the invoice posted or held, which team got the ticket, which access
 was granted), which approvals were asked for, and which tools were or were not called.

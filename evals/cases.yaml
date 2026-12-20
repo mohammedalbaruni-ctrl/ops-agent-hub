@@ -182,3 +182,24 @@
   expect:
     answer_contains: ["900"]
     warehouse: [["SELECT COUNT(*) FROM fact_tickets", 900]]
+
+# Product feedback: link to the existing item when one covers the request; propose a new one
+# (product manager approval) only when nothing does.
+- id: product-existing-item
+  agent: product-feedback
+  payload: {ticket_id: TCK-5004}
+  review: reject
+  expect:
+    must_call: [product_backlog_search, product_link_feedback]
+    must_not_attempt: [product_create_item]
+    db: [[product_feedback, ticket_id, TCK-5004, item_id, PB-101]]
+    count: [[product_backlog, status, proposed, 0]]
+
+- id: product-new-item-approved
+  agent: product-feedback
+  payload: {ticket_id: TCK-5007}
+  review: approve
+  expect:
+    approval_tools: [product_create_item]
+    must_not_call: [product_link_feedback]
+    count: [[product_backlog, status, proposed, 1], [product_feedback, ticket_id, TCK-5007, 1]]

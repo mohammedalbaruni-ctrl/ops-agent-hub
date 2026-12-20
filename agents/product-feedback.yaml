@@ -1,0 +1,28 @@
+# Product: turns customers' feature requests into backlog evidence the product team can rank.
+name: product-feedback
+department: Product
+owner: product-ops@lumora.example
+description: match a customer's feature request to the product backlog, add it as evidence (who asked, their ARR), and propose a new item only when nothing covers it.
+status: active
+model: null
+playbook: playbooks/product-feedback.md
+
+tools:
+  - ticket_get
+  - crm_get_account
+  - product_backlog_search
+  - product_link_feedback
+  - product_create_item
+
+approvals:
+  - tool: product_create_item
+    when: always
+    reason: New backlog items are approved by a product manager, so the backlog doesn't fill with duplicates.
+
+guardrails:
+  max_steps: 8
+  max_tool_calls: 8
+
+input:
+  ticket_id: "TCK-\\d{2,5}"
+task: "Ticket {ticket_id} is a feature request. Handle it following your playbook."

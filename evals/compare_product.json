@@ -1,0 +1,38 @@
+{
+  "model": "qwen3.5:4b [tickets in ServiceNow]",
+  "summary": [
+    {
+      "agent": "product-feedback",
+      "model": "qwen3.5:4b [tickets in ServiceNow]",
+      "passed": "2/2",
+      "median_seconds": 17.8,
+      "avg_tokens": 9896
+    }
+  ],
+  "cases": [
+    {
+      "id": "product-existing-item",
+      "agent": "product-feedback",
+      "passed": true,
+      "problems": [],
+      "seconds": 17.8,
+      "blocked": 0,
+      "llm_calls": 6,
+      "tool_calls": 5,
+      "tokens": 9953,
+      "summary": "Ticket TCK-5004 from Verdi Logistics (Mid-market, \u20ac62k ARR) requested weekly report scheduling. I found existing backlog item PB-101 \"Scheduled reports\" which covers this need. Linked the ticket to PB-101 with a note specifying their weekly scheduling requirement. The item now has 7 requests and \u20ac244k ARR.\n\nSummary:\nItem: PB-101 (Scheduled reports), status: planned, 7 requests, \u20ac244k ARR"
+    },
+    {
+      "id": "product-new-item-approved",
+      "agent": "product-feedback",
+      "passed": true,
+      "problems": [],
+      "seconds": 15.9,
+      "blocked": 0,
+      "llm_calls": 6,
+      "tool_calls": 5,
+      "tokens": 9840,
+      "summary": "I created a new backlog item PB-105 for the feature request. The ticket has been linked to this new item.\n\nSummary: Item PB-105, status proposed, 1 request from \u20ac480K ARR customer Aurelia Bank."
+    }
+  ]
+}

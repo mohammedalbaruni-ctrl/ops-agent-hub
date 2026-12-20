@@ -7,7 +7,7 @@ from ops_hub.spec import AgentSpec, load_all, load_spec
 
 def test_all_agents_load():
     specs = load_all(ROOT / "agents")
-    assert set(specs) == {"support-triage", "ap-invoice-match", "hr-onboarding", "renewal-risk", "bi-analyst"}
+    assert set(specs) == {"support-triage", "ap-invoice-match", "hr-onboarding", "renewal-risk", "bi-analyst", "product-feedback"}
     assert all(s.playbook_text for s in specs.values())
 
 

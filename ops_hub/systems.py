@@ -40,6 +40,10 @@ CREATE TABLE IF NOT EXISTS employees (
     start_date TEXT, manager_id TEXT, status TEXT);
 CREATE TABLE IF NOT EXISTS onboarding_tasks (
     id INTEGER PRIMARY KEY AUTOINCREMENT, employee_id TEXT, task TEXT, owner TEXT, due TEXT);
+CREATE TABLE IF NOT EXISTS product_backlog (
+    item_id TEXT PRIMARY KEY, title TEXT, description TEXT, status TEXT, requests INTEGER, arr_eur INTEGER);
+CREATE TABLE IF NOT EXISTS product_feedback (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, item_id TEXT, ticket_id TEXT, account_id TEXT, note TEXT, created TEXT);
 CREATE TABLE IF NOT EXISTS access_requests (
     id INTEGER PRIMARY KEY AUTOINCREMENT, employee_id TEXT, system TEXT, level TEXT, status TEXT);
 """
@@ -74,6 +78,10 @@ SEED = {
         ("TCK-5006", "ACC-1002", "Install-Module keeps failing",
          "Trying to install your PowerShell module, it says untrusted repository and stops. How do I get it installed?",
          "open", None, None, None, None, "2026-12-19"),
+        # A feature request that no backlog item covers yet
+        ("TCK-5007", "ACC-1001", "Alerts in Slack",
+         "Our admins live in Slack. Could you send an alert to a Slack channel when someone changes a "
+         "conditional access policy? Email alerts get lost.", "open", None, None, None, None, "2026-12-19"),
     ],
     "kb_articles": [
         ("KB-01", "Export the license report to CSV",
@@ -154,6 +162,16 @@ SEED = {
         # clean match but above the auto-post limit -> human approval
         ("INV-9004", "VEN-02", "PO-7004", 4, 2600.0, 10400.0, "received"),
     ],
+    # requests = how many customer requests are linked; arr_eur = total ARR of the accounts asking
+    "product_backlog": [
+        ("PB-101", "Scheduled reports", "Send any report on a schedule: daily, weekly or monthly, by email.",
+         "planned", 6, 182000),
+        ("PB-102", "Bulk license reassignment", "Move licenses between many users in one action.",
+         "in_progress", 9, 240000),
+        ("PB-103", "Dark mode", "A dark theme for the web console.", "idea", 3, 21000),
+        ("PB-104", "Audit log export to SIEM", "Stream the audit log to Sentinel, Splunk or another SIEM.",
+         "planned", 4, 310000),
+    ],
     "employees": [
         ("EMP-3001", "New hire A", "Support Engineer", "Support", "2027-01-11", "EMP-2001", "hired"),
         ("EMP-3002", "New hire B", "Financial Accountant", "Finance", "2027-01-11", "EMP-2002", "hired"),
@@ -174,7 +192,8 @@ def init_db(path: Path, reset: bool = False) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with connect(path) as conn:
         if reset:
-            for table in list(SEED) + ["onboarding_tasks", "access_requests", "crm_notes", "crm_tasks"]:
+            for table in list(SEED) + ["onboarding_tasks", "access_requests", "crm_notes", "crm_tasks",
+                                       "product_feedback"]:
                 conn.execute(f"DROP TABLE IF EXISTS {table}")
         conn.executescript(SCHEMA)
         for table, rows in SEED.items():

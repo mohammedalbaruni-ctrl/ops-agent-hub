@@ -178,6 +178,31 @@ def hr_request_access(employee_id: EmployeeId,
     return t.hr_request_access(DB, employee_id, system, level)
 
 
+# ----- Product backlog -----
+BacklogId = Annotated[str, Field(pattern=r"^PB-\d{2,5}$", description="Backlog item id, e.g. PB-101")]
+
+
+@mcp.tool()
+def product_backlog_search(query: Annotated[str, Field(min_length=3, max_length=200)]) -> list[dict]:
+    """Search the product backlog by keywords. Returns up to 3 items with status, request count and ARR asking."""
+    return t.product_backlog_search(DB, query)
+
+
+@mcp.tool()
+def product_link_feedback(item_id: BacklogId, ticket_id: TicketId,
+                          note: Annotated[str, Field(min_length=10, max_length=500)]) -> dict:
+    """Link a customer's feature request (a ticket) to an EXISTING backlog item, with a one-line note of what they need."""
+    return t.product_link_feedback(DB, item_id, ticket_id, note)
+
+
+@mcp.tool()
+def product_create_item(title: Annotated[str, Field(min_length=5, max_length=80)],
+                        description: Annotated[str, Field(min_length=20, max_length=500)],
+                        ticket_id: TicketId) -> dict:
+    """Propose a NEW backlog item for a request no existing item covers. A product manager must approve it."""
+    return t.product_create_item(DB, title, description, ticket_id)
+
+
 # ----- Analytics warehouse (DuckDB, read-only) -----
 WAREHOUSE_DB = Path(os.environ.get("OAH_WAREHOUSE_DB", DB.with_name("warehouse.duckdb")))
 _wh = None
