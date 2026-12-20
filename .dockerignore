@@ -1,0 +1,13 @@
+# Never send secrets or local data to an image build
+.env
+.env.*
+!.env.example
+.venv/
+venv/
+data/
+.git/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+docs/img/

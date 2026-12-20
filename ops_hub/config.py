@@ -55,7 +55,9 @@ class Settings(BaseSettings):
     # Alerts to Teams / Slack when a run waits for approval or fails. Empty = off.
     alert_webhook_url: SecretStr = SecretStr("")
     alert_format: str = "slack"          # slack | teams | generic
-    dashboard_url: str = ""              # link put in the alert, e.g. http://localhost:8501
+    dashboard_url: str = ""
+    # Public demo: the dashboard shows everything but has no approve/reject controls.
+    dashboard_readonly: bool = False              # link put in the alert, e.g. http://localhost:8501
 
     log_level: str = "INFO"
 

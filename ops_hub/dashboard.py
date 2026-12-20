@@ -21,6 +21,10 @@ gov = Governance(settings.governance_db)
 runs = pd.DataFrame(gov.list_runs(500))
 
 st.title("Ops agent hub")
+if settings.dashboard_readonly:
+    st.caption("Public demo, read-only. Agents run on gpt-4.1-mini (Azure OpenAI) against fictional "
+               "demo systems. Approvals are made by a reviewer through the authenticated API. "
+               "Code: https://github.com/mohammedalbaruni-ctrl/ops-agent-hub")
 
 if runs.empty:
     st.info("No runs yet. Start one with `python -m scripts.demo` or a webhook.")
@@ -57,6 +61,9 @@ for a in pending:
         st.markdown(f"**{a['agent']}** · `{a['run_id']}` · requested {a['requested_at']}")
         for item in json.loads(a["items"]):
             st.write(f"`{item['tool']}` {item['args']} — {item['reason']}")
+        if settings.dashboard_readonly:
+            st.caption("Waiting for a reviewer (decisions are made through the authenticated API).")
+            continue
         reviewer = st.text_input("Reviewer", key=f"r{a['id']}")
         note = st.text_input("Note", key=f"n{a['id']}")
         col_a, col_b = st.columns(2)
